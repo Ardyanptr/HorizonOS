@@ -9,7 +9,7 @@ local function valid(path)
     if path == "/" then return true end
     if path:sub(-1) == "/" or path:find("//", 1, true) then return false end
     for part in path:gmatch("[^/]+") do
-        if part == "." or part == ".." or not part:match("^[%w_.-]+$") then
+        if part == "." or part == ".." or part:find("%c") or part:find(string.char(92),1,true) then
             return false
         end
     end
@@ -33,7 +33,7 @@ end
 -- IDs stay stable when a mount point changes.
 function partition.set(plan, id, mount, size)
     if type(id) ~= "string" or not id:match("^[A-Za-z][A-Za-z0-9_-]*$")
-        or not valid(mount) or not positive(size) then
+        or not valid(mount) or mount:find("%s") or not positive(size) then
         return nil, "Invalid partition"
     end
     local index, available = #plan.volumes + 1, partition.free(plan)

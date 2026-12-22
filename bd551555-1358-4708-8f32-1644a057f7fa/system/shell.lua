@@ -9,6 +9,7 @@ local fs = component.proxy(computer.getBootAddress())
 local width, height = display.width - 2, display.height
 local cwd, row = "/", 1
 local history = {}
+local terminal
 
 local function path(name)
     if name:sub(1, 1) ~= "/" then name = cwd .. "/" .. name end
@@ -29,6 +30,7 @@ end
 
 local function line(msg, color)
     msg = msg:gsub("\t", "    "):gsub("%c", "")
+    if terminal then return terminal.output(msg, color) end
     repeat
         display.text(2, row, unicode.sub(msg, 1, width), color or theme.text)
         advance()
@@ -41,6 +43,7 @@ local function fail(msg)
 end
 
 local function key()
+    if terminal then return terminal.confirm() end
     while true do
         local event, _, char, code = computer.pullSignal()
         if event == "key_down" then return char, code end
@@ -48,26 +51,29 @@ local function key()
 end
 
 local function prompt()
-    local prefix = "user@horizon"
     local dir = cwd
-    if #dir > width - #prefix - 15 then dir = "..." .. dir:sub(-(width - #prefix - 18)) end
-    local label = prefix .. ":" .. dir .. "$ "
+    if #dir > width - 15 then dir = "..." .. dir:sub(-(width - 18)) end
+    local label = dir .. " $ "
     local room = width - #label
     local input, cursor, draft = "", 0, ""
     local index = #history + 1
 
+    local start = 2 + #label
+    display.text(2, row, dir, theme.accent)
+    display.text(2 + #dir, row, " $ ", theme.prompt)
+    local previous = 0
+    local function drawInput(offset)
+        local visible = input:sub(offset + 1, offset + room)
+        display.text(start,row,visible .. string.rep(" ", math.max(0,previous-#visible)),theme.text)
+        previous = math.min(room,#visible+1)
+    end
     while true do
-        display.erase(2, row, width, 1)
-        display.text(2, row, prefix, theme.accent)
-        display.text(2 + #prefix, row, ":" .. dir .. "$ ", theme.muted)
         local offset = math.max(0, cursor - room + 1)
-        local start = 2 + #label
-        display.text(start, row, input:sub(offset + 1, offset + room), theme.text)
-        display.text(start + cursor - offset, row, "_", theme.accent)
+        drawInput(offset)
+        display.text(start + cursor - offset, row, "_", theme.prompt)
         local char, code = key()
         if code == 28 or code == 156 or char == 3 then
-            display.erase(start, row, room, 1)
-            display.text(start, row, input:sub(offset + 1, offset + room), theme.text)
+            drawInput(offset)
             advance()
             if char == 3 then return "" end
             if input ~= "" and history[#history] ~= input then
@@ -97,23 +103,30 @@ local function prompt()
 end
 
 local commands = {}
+local fileutils = load_module("/system/fileutils.lua")
 
 function commands.help()
-    line("Files    ls [path]   cd [path]   pwd", theme.accent)
-    line("         cat FILE    touch FILE   mkdir DIR")
-    line("System   uname   uptime   free   df   devices", theme.accent)
-    line("Shell    echo TEXT   history   clear   help")
+    line("Browse   ls [-la] [DIR]  cd  pwd  stat")
+    line("Files    cat  touch  mkdir  rm  rmdir")
+    line("         cp FILE DEST   mv FILE DEST")
+    line("Text     head/tail [-n N] FILE")
+    line("         grep [-i] TEXT FILE   wc FILE")
+    line("System   uname  uptime  free  df")
+    line("         devices  hostname  whoami")
+    line("Desktop  startx  desktop  finder")
+    line("Shell    echo  history  clear  help")
     line("Up/Down recall commands. Ctrl+C cancels.", theme.muted)
 end
 
 function commands.clear()
+    if terminal then return terminal.reset() end
     display.clear(theme.background)
     row = 1
 end
 
-function commands.pwd() line(cwd) end
+function commands.pwd() line(cwd, theme.accent) end
 function commands.echo(arg) line(arg) end
-function commands.uname() line("HorizonOS 0.1.0") end
+function commands.uname() line("HorizonOS 0.1.0", theme.brand) end
 
 function commands.history()
     for i, cmd in ipairs(history) do line(i .. "  " .. cmd) end
@@ -125,14 +138,8 @@ function commands.cd(arg)
     cwd = dir
 end
 
-function commands.ls(arg)
-    local entries, err = fs.list(path(arg))
-    if not entries then return fail(err) end
-    table.sort(entries)
-    for _, name in ipairs(entries) do
-        line(name, name:sub(-1) == "/" and theme.accent or theme.text)
-    end
-end
+function commands.hostname() line("horizon") end
+function commands.whoami() line("user") end
 
 function commands.mkdir(arg)
     if arg == "" then return fail("Usage: mkdir DIR") end
@@ -159,8 +166,8 @@ local function showFile(handle)
         while #pending > 0 do
             local stop = pending:find("\n", 1, true)
             if not stop and #pending <= width and chunk then break end
-            if count >= height - 2 then
-                display.text(2, row, "More  [Space] continue  [Q] quit", theme.accent)
+            if not terminal and count >= height - 2 then
+                display.text(2, row, "More  [Space] continue  [Q] quit", theme.warning)
                 local char = key()
                 display.erase(2, row, width, 1)
                 if char == 113 or char == 81 or char == 3 then return end
@@ -195,6 +202,15 @@ function commands.free()
 end
 
 function commands.df()
+    if fs.volumes then
+        for _, volume in ipairs(fs.volumes) do
+            local total, used = fs.space(volume.mount)
+            if not total then return fail(used) end
+            line(string.format("%s  %.1f / %.1f KiB free",volume.mount,
+                (total-used)/1024,total/1024))
+        end
+        return
+    end
     local total = fs.spaceTotal()
     line(string.format("/  %.1f / %.1f KiB free", (total - fs.spaceUsed()) / 1024, total / 1024))
 end
@@ -205,20 +221,67 @@ function commands.devices()
     end
 end
 
-function shell.run()
-    commands.clear()
-    line("HorizonOS  /  Shell", theme.accent)
-    line("Type help for commands.", theme.muted)
-    advance()
-    while true do
-        local name, arg = prompt():match("^%s*(%S+)%s*(.-)%s*$")
-        if name and commands[name] then
-            local ok, err = pcall(commands[name], arg)
-            if not ok then fail(tostring(err)) end
-        elseif name then
-            fail(name .. ": command not found")
+local function execute(input)
+    local name, arg = input:match("^%s*(%S+)%s*(.-)%s*$")
+    if name and commands[name] then
+        if name ~= "cp" and name ~= "mv" and name ~= "grep" then
+            arg = arg:match('^"(.*)"$') or arg:match("^'(.*)'$") or arg
         end
+        local ok, err = pcall(commands[name], arg)
+        if not ok then fail(tostring(err)) end
+    elseif name then
+        fail(name .. ": command not found")
     end
+end
+
+function shell.execute(input, session)
+    local previous, previousHistory = cwd, history
+    terminal, cwd, history = session, session.cwd, session.history
+    local ok, err = pcall(execute, input)
+    session.cwd, cwd, terminal, history = cwd, previous, nil, previousHistory
+    if not ok then session.output(tostring(err), theme.error) end
+end
+
+local function desktop(first)
+    if terminal then return terminal.launch(first) end
+    local ok, err = pcall(function()
+        return load_module("/desktop/desktop.lua").run(display, shell, first)
+    end)
+    if not ok then
+        local shown = pcall(function()
+            load_module("/kernel/crash.lua").show("desktop",err,true)
+        end)
+        commands.clear()
+        if not shown then fail(tostring(err)) end
+    else
+        commands.clear()
+        if err then fail(err) end
+    end
+end
+
+function commands.startx() desktop() end
+commands.desktop = commands.startx
+function commands.finder() desktop("Finder") end
+
+function shell.run(metadata)
+    if metadata then
+        fs = assert(drivers.load("filesystem").proxy(fs,metadata))
+    end
+    shell.fs = fs
+    fileutils(commands, fs, path, line, fail, key, theme)
+    commands.clear()
+    if fs.exists("/.horizon-desktop") then
+        local ok, prefs = pcall(function()
+            return load_module("/desktop/preferences.lua").read(fs)
+        end)
+        if ok and prefs.startup then desktop() end
+    end
+    line("HorizonOS - type help for commands.")
+    while true do execute(prompt()) end
+end
+
+function shell.reboot()
+    computer.shutdown(true)
 end
 
 return shell

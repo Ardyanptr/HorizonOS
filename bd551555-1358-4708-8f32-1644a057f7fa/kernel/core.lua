@@ -2,15 +2,9 @@ local kernel = {}
 local drivers = load_module("/drivers/drivers.lua")
 local hardware = load_module("/drivers/hardware.lua")
 local log = load_module("/kernel/logger.lua")
-local diskcheck = load_module("/system/diskcheck.lua")
-
--- local launch = load_module("/installer/launch.lua")
-
-local shell = load_module("/system/shell.lua")
 local display = drivers.load("display")
-local timer = drivers.load("timer")
 
-function kernel.start()
+function kernel.start(metadata)
     display.clear()
     display.text(1, 1, "HorizonOS Core v0.1.0")
 
@@ -28,16 +22,16 @@ function kernel.start()
     log.ok(string.format("Available memory: %.0f KiB", free))
     log.ok("Kernel initialized")
 
-    local ok, status = diskcheck.run()
-    
-    display.clear()
-
-    if not ok then
-        display.center(5, "Media check failed!", 0xFF0000)
-        display.center(7, status, 0xFF0000)
+    if metadata then
+        local shell = load_module("/system/shell.lua")
+        shell.run(metadata)
     else
-        -- launch.run()
-        shell.run()
+        local diskcheck = load_module("/system/diskcheck.lua")
+        local ok, status = diskcheck.run()
+        if not ok then error("Media check failed: " .. tostring(status),0) end
+        local launch = load_module("/installer/launch.lua")
+        local install = load_module("/installer/install.lua")
+        launch.run(function(config) return install.run(config,display) end)
     end
 
     while true do

@@ -9,7 +9,12 @@ local files = {
     "/drivers/display.lua",
     "/system/diskcheck.lua",
     "/system/theme.lua",
-    "/system/shell.lua"
+    "/system/fileutils.lua",
+    "/system/shell.lua",
+    "/installer/launch.lua",
+    "/installer/install.lua",
+    "/drivers/partition.lua",
+    "/drivers/filesystem.lua"
 }
 
 function diskcheck.run()
@@ -49,6 +54,11 @@ function diskcheck.run()
             if event == "key_down" and code == 0x2E then
                 fs.close(handle)
                 return true, "skipped"
+            elseif event == "key_down" and code == 0x1C then
+                fs.close(handle)
+                local shell = load_module("/system/shell.lua")
+                shell.run()
+                return false, "shell"
             end
         end
 

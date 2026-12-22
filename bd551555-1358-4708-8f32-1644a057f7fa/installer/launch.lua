@@ -32,6 +32,7 @@ local function configuration(selected)
     else
         config.plan, config.metadata = disk_page.plan(fs)
     end
+    config.startup = config.profile == "Desktop" and "desktop" or "shell"
     config.bytes = fs.free - volumes.free(config.plan)
     return config
 end
@@ -94,15 +95,6 @@ local function draw(step, selected, move, t, firstFrame)
         accent = tui.blend(theme.text, accent, t)
     end
 
-    if step > #pages then
-        accent = tui.blend(theme.background, accent, t)
-        muted = tui.blend(theme.background, muted, t)
-        local mid = math.floor(display.height / 2)
-        display.center(mid, "Configuration ready", accent)
-        display.center(mid + 2, "No disk changes were made.", muted)
-        return
-    end
-
     if step == 1 then
         local size = math.min(20, 2 * (h - 9), 2 * math.floor((w - 2) / 4))
         local top = y + 2 + math.floor((h - 9 - size / 2) / 2)
@@ -151,13 +143,13 @@ local function draw(step, selected, move, t, firstFrame)
     if move > 0 then nextColor = tui.blend(theme.text, nextColor, t) end
     local back = tui.button(x + 3, footer, 10, 3, "Back",
         backColor)
-    local label = "Next"
+    local label = step == summary and "Install" or "Next"
     if step == target and #page.items == 0 then label = "Retry" end
     local forward = tui.button(x + w - 13, footer, 10, 3, label, nextColor)
     return back, forward, rows
 end
 
-function launch.run()
+function launch.run(install)
     local step = 1
     local selected = {1, 1, 1, 1, 1, 1, 1}
     local w = math.min(72, display.width - 2)
@@ -201,10 +193,6 @@ function launch.run()
 
     while true do
         if nextFrame and timer.uptime() >= nextFrame then render(false) end
-        if step > #pages and not nextFrame then
-            return configuration(selected)
-        end
-
         local timeout
         if nextFrame then
             timeout = math.max(0, nextFrame - timer.uptime())
@@ -212,7 +200,6 @@ function launch.run()
 
         local event, _, x, y = computer.pullSignal(timeout)
 
-        if step > #pages then event = nil end
 
         local move = 0
         local choice
@@ -273,7 +260,13 @@ function launch.run()
             animate(0)
         elseif move ~= 0 and step + move >= 1 and timer.uptime() - lastMove >= 0.15 then
             lastMove = timer.uptime()
-            if step == method and move == 1 then
+            if step == summary and move == 1 then
+                local config = configuration(selected)
+                if not install or install(config) then return config end
+                display.clear(theme.background)
+                tui.panel(left,top,w,h)
+                lastMove = timer.uptime()
+            elseif step == method and move == 1 then
                 scan()
                 step = target
             elseif step == target and move == 1 then
@@ -294,7 +287,6 @@ function launch.run()
             else
                 step = step + move
             end
-            if step > #pages then display.clear(theme.background) end
             animate(move)
         end
     end

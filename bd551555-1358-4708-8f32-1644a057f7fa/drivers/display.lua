@@ -14,6 +14,15 @@ function display.clear(color)
     gpu.fill(1, 1, display.width, display.height, " ")
 end
 
+function display.fill(x, y, w, h, color)
+    gpu.setBackground(color)
+    gpu.fill(x, y, w, h, " ")
+end
+
+function display.background(color)
+    gpu.setBackground(color)
+end
+
 function display.erase(x, y, w, h)
     gpu.fill(x, y, w, h, " ")
 end
@@ -105,6 +114,36 @@ function display.round_rect(x, y, w, h, color)
 
     gpu.set(x, y + h - 1,
         "╰" .. string.rep("─", w - 2) .. "╯")
+end
+
+-- Only release the desktop's own video memory.
+local buffer
+
+function display.releaseBuffer()
+    if not buffer then return end
+    pcall(gpu.setActiveBuffer, 0)
+    pcall(gpu.freeBuffer, buffer)
+    buffer = nil
+end
+
+function display.allocateBuffer()
+    if not (gpu.allocateBuffer and gpu.setActiveBuffer and gpu.bitblt and gpu.freeBuffer) then
+        return false
+    end
+    local ok, id = pcall(gpu.allocateBuffer, display.width, display.height)
+    if not ok or type(id) ~= "number" or id <= 0 then return false end
+    buffer = id
+    local switched, previous = pcall(gpu.setActiveBuffer, id)
+    if not switched or not previous then
+        display.releaseBuffer()
+        return false
+    end
+    return true
+end
+
+function display.present(x, y, w, h)
+    local ok, result = pcall(gpu.bitblt, 0, x, y, w, h, buffer, x, y)
+    return ok and result
 end
 
 return display
