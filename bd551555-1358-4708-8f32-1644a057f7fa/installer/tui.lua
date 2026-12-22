@@ -3,13 +3,7 @@ local tui = {}
 local drivers = load_module("/drivers/drivers.lua")
 local display = drivers.load("display")
 
-tui.theme = {
-    background = 0x10151D,
-    border = 0x39485C,
-    text = 0xEDF2FA,
-    muted = 0xA1AEC1,
-    accent = 0x60A5FA
-}
+tui.theme = load_module("/system/theme.lua")
 
 function tui.ease(t)
     t = math.max(0, math.min(1, t))

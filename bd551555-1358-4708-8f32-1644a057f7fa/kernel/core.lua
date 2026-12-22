@@ -4,8 +4,9 @@ local hardware = load_module("/drivers/hardware.lua")
 local log = load_module("/kernel/logger.lua")
 local diskcheck = load_module("/system/diskcheck.lua")
 
-local launch = load_module("/installer/launch.lua")
+-- local launch = load_module("/installer/launch.lua")
 
+local shell = load_module("/system/shell.lua")
 local display = drivers.load("display")
 local timer = drivers.load("timer")
 
@@ -35,12 +36,8 @@ function kernel.start()
         display.center(5, "Media check failed!", 0xFF0000)
         display.center(7, status, 0xFF0000)
     else
-        display.center(5, "Media check passed!", 0x00FF00)
-        display.center(7, "Press any key to continue...", 0xFFFFFF)
-    end
-
-    if ok then
-        launch.run()
+        -- launch.run()
+        shell.run()
     end
 
     while true do

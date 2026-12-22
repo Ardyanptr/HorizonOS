@@ -7,7 +7,9 @@ local files = {
     "/kernel/core.lua",
     "/kernel/logger.lua",
     "/drivers/display.lua",
-    "/system/diskcheck.lua"
+    "/system/diskcheck.lua",
+    "/system/theme.lua",
+    "/system/shell.lua"
 }
 
 function diskcheck.run()

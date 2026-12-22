@@ -18,6 +18,11 @@ function display.erase(x, y, w, h)
     gpu.fill(x, y, w, h, " ")
 end
 
+function display.scroll()
+    gpu.copy(1, 2, display.width, display.height - 1, 0, -1)
+    display.erase(1, display.height, display.width, 1)
+end
+
 function display.text(x, y, text, color)
     gpu.setForeground(color or 0xFFFFFF)
     gpu.set(x, y, text)
