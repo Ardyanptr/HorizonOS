@@ -21,8 +21,9 @@ function files.writable(path)
     end
 end
 
-function files.read(fs, path)
-    if fs.size(path) > 16384 then error("Editor limit is 16 KiB",0) end
+function files.read(fs, path, limit)
+    limit = limit or 16384
+    if fs.size(path) > limit then error("File exceeds " .. limit/1024 .. " KiB",0) end
     local handle = assert(fs.open(path,"rb"))
     local data = ""
     while true do

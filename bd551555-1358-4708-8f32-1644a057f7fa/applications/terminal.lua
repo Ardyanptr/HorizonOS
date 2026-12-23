@@ -15,7 +15,7 @@ return function(d,w)
         scroll = 0
     end
     function app.reset() rows = {} end
-    function app.launch(name) if name then d.open(name) end end
+    function app.launch(name,arg) if name then d.open(name,arg) end end
     function app.confirm()
         app.output("Use Finder for removals in Desktop.")
         return 110

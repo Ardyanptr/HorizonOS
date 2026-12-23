@@ -57,9 +57,31 @@ return function(d, w, start)
         if not items[selected] then error("Select an item",0) end
         return files.join(dir,items[selected].name)
     end
+    local function isLua()
+        local item = items[selected]
+        return item and not item.folder and item.name:lower():match("%.lua$")
+    end
+    local function edit()
+        local path = current()
+        if items[selected].folder then return d.dialog("Select a file to edit") end
+        d.open("Editor",path)
+    end
+    local function runLua()
+        if not isLua() then return d.dialog("Select a Lua file") end
+        local file = {name=items[selected].name,data=files.read(fs,current())}
+        d.dialog("Run trusted code only. Open " .. file.name .. "?",nil,function()
+            d.open("Lua",file)
+        end,"Run")
+    end
     local function open()
         local path = current()
-        if items[selected].folder then navigate(path) else d.open("Editor",path) end
+        if items[selected].folder then navigate(path)
+        elseif isLua() then runLua()
+        elseif path:lower():match("%.csv$") then d.open("Sheets",path)
+        elseif path:lower():match("%.ppm$") then d.open("Paint",path)
+        elseif path:lower():match("%.cut$") then d.open("Cut",path)
+        elseif path:lower():match("%.mesh$") then d.open("Mesh",path)
+        else edit() end
     end
     local function folder()
         d.dialog("New folder","",function(name)
@@ -108,7 +130,7 @@ return function(d, w, start)
     end
     local function toggle() icons = not icons offset = 0 d.invalidate(w) end
     app.menus = {
-        File={{"Open",open},{"New folder",folder},{"Get info",info}},
+        File={{"Open",open},{"Edit source",edit},{"New folder",folder},{"Get info",info}},
         Edit={{"Rename",rename},{"Copy",copy},{"Cut",cut},{"Paste",paste},{"Move to Trash",discard}},
         View={{"Icons / List",toggle},{"Refresh",app.refresh}},
         Go={{"Back",previous},{"Forward",following},{"Parent",up}}
@@ -181,10 +203,18 @@ return function(d, w, start)
         if index > visible or not items[offset+index] then return end
         selected = offset+index
         if button == 1 then
-            d.menu(w.x+x,w.y+y,{{"Open",open},{"Get info",info},{"Rename",rename},
-                {"Copy",copy},{"Cut",cut},{"Paste",paste},{"Move to Trash",discard}})
+            local actions={{"Open",open},{"Get info",info},{"Rename",rename},
+                {"Copy",copy},{"Cut",cut},{"Paste",paste},{"Move to Trash",discard}}
+            if isLua() then
+                actions[1]={"Run Lua",runLua}
+                table.insert(actions,2,{"Edit source",edit})
+            end
+            d.menu(w.x+x,w.y+y,actions)
         elseif lastItem == items[selected] and d.time()-lastClick < 0.45 then open()
-        else lastItem, lastClick = items[selected], d.time() end
+        else
+            lastItem, lastClick = items[selected], d.time()
+            d.dragPath=current()
+        end
     end
     function app.key(char,code)
         if code == 28 then open()

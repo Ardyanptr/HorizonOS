@@ -1,26 +1,22 @@
 local desktop = {}
 
-local function run(display, shell, first)
+local function run(display, shell, first, requests, arg)
     local drivers = load_module("/drivers/drivers.lua")
     local memory = drivers.load("memory")
-    if memory.available() < 32768 then
-        memory.reclaim()
-        if memory.available() < 32768 then
-            return false, "Low memory: close programs before starting the desktop"
-        end
-    end
-    local g = load_module("/libraries/gui.lua")(display,memory)
     local prefs = load_module("/desktop/preferences.lua")
+    local fs = shell.fs or component.proxy(computer.getBootAddress())
+    local options = prefs.read(fs)
+    local g = load_module("/libraries/gui.lua")(display,memory,options.software)
     local palette = load_module("/desktop/theme.lua")
     local wallpaper = load_module("/desktop/wallpaper.lua")
     local compositor = load_module("/desktop/compositor.lua")
     local d = {
         g=g, shell=shell, windows={}, apps={}, time=drivers.load("timer").uptime,
-        fs=shell.fs or component.proxy(computer.getBootAddress()), prefs=prefs, names=wallpaper.names,
-        window=load_module("/desktop/window.lua"), dock=load_module("/desktop/dock.lua"),
+        fs=fs, prefs=prefs, names=wallpaper.names,
+        window=load_module("/desktop/window.lua"), taskbar=load_module("/desktop/taskbar.lua"),
         bar=load_module("/desktop/menubar.lua")
     }
-    d.options = prefs.read(d.fs)
+    d.options = options
     local running, drag, damage, motion = true
 
     -- Cache app factories only. Closing a window always releases its state.
@@ -41,6 +37,47 @@ local function run(display, shell, first)
         end
     end
 
+    function d.cancel(w)
+        if requests[w] then requests[w].close() requests[w] = nil end
+    end
+
+    function d.fetch(w, url, secure, done)
+        d.cancel(w)
+        if not options.network then return done(nil,"Internet disabled in Settings") end
+        local internet = drivers.load("internet")
+        local ok, job, reason = pcall(internet.request,url,secure)
+        if not ok or not job then
+            done(nil,tostring(reason or job))
+        else
+            job.done = done
+            requests[w] = job
+        end
+        d.invalidate(w)
+    end
+
+    function d.setNetwork(enabled)
+        options.network = enabled
+        if not enabled then
+            for win,job in pairs(requests) do
+                d.cancel(win)
+                job.done(nil,"Internet disabled in Settings")
+                d.invalidate(win)
+            end
+        end
+    end
+
+    local function poll()
+        for win, job in pairs(requests) do
+            local finished,data,err = job.poll()
+            if finished then
+                requests[win] = nil
+                local ok, reason = pcall(job.done,data,err,job)
+                if not ok then d.dialog(tostring(reason)) end
+                if not win.hidden then d.invalidate(win) end
+            end
+        end
+    end
+
     function d.invalidate(box)
         local x, y = box and box.x or 1, box and box.y or 1
         local right, bottom = x + (box and box.w or g.w), y + (box and box.h or g.h)
@@ -53,8 +90,13 @@ local function run(display, shell, first)
 
     function d.apply()
         d.theme = palette(d.options.light)
-        d.theme.dock = wallpaper.tint(d.options.wall,d.theme.dock)
-        d.wall = wallpaper.build(g, d.options.wall)
+        if options.lowPower then
+            motion = nil
+            d.wall = function() g.fill(1,2,g.w,g.h-2,d.theme.side) end
+        else
+            d.wall = wallpaper.build(g, options.wall)
+        end
+        d.chrome = true
         d.invalidate()
     end
 
@@ -95,7 +137,7 @@ local function run(display, shell, first)
         local pad = h <= g.h-1 and 1 or 0
         h = #items + 2*pad
         x, y = math.max(1, math.min(x, g.w-w+1)), math.max(2, math.min(y, g.h-h+1))
-        local p = {x=x,y=y,w=w,h=h,index=1}
+        local p = {x=x,y=y,w=w,h=h,index=1,pad=pad}
         function p.draw()
             local t = d.theme
             g.fill(x, y, w, h, t.side)
@@ -140,12 +182,17 @@ local function run(display, shell, first)
             g.text(x+w-11,y+5,label or "OK",t.accent,t.side,10)
         end
         function p.input(event, a, b)
+            if event == "clipboard" and value then
+                value = (value .. a:gsub("[^ -~]","")):sub(1,1024)
+                return
+            end
             if event == "key_down" then
                 if b == 1 then dismiss() return end
                 if b ~= 28 then
                     if value then
-                        if b == 14 then value = value:sub(1,-2)
-                        elseif a >= 32 and a <= 126 and #value < 128 then value = value .. string.char(a) end
+                        if b == 211 then value = ""
+                        elseif b == 14 then value = value:sub(1,-2)
+                        elseif a >= 32 and a <= 126 and #value < 1024 then value = value .. string.char(a) end
                     end
                     return
                 end
@@ -169,12 +216,21 @@ local function run(display, shell, first)
         else action() end
     end
 
+    local function guardAll(action)
+        for _,win in ipairs(d.windows) do
+            if win.app.dirty then
+                return d.dialog("Discard all unsaved changes?",nil,action,"Discard")
+            end
+        end
+        action()
+    end
+
     function d.logout()
-        guard(d.apps.Editor, function() running = false end)
+        guardAll(function() running = false end)
     end
 
     function d.power(reboot)
-        guard(d.apps.Editor, function()
+        guardAll(function()
             d.dialog(reboot and "Restart HorizonOS?" or "Shut down HorizonOS?", nil,
                 function() computer.shutdown(reboot) end, reboot and "Restart" or "Shut down")
         end)
@@ -182,7 +238,7 @@ local function run(display, shell, first)
 
     local function hide(w, close)
         d.invalidate(w)
-        if close then detach(w) d.apps[w.name] = nil else w.hidden = true end
+        if close then d.cancel(w) detach(w) d.apps[w.name] = nil else w.hidden = true end
         if d.active() then d.invalidate(d.active()) end
         d.chrome = true
     end
@@ -206,41 +262,69 @@ local function run(display, shell, first)
             return
         end
         local module = name == "Trash" and "finder" or name:lower()
-        balance()
-        if memory.available() < 16384 then
-            return d.dialog("Low memory. Close a window first.")
-        end
         local create = factories[module] or load_module("/applications/" .. module .. ".lua")
         if not pressure then factories[module] = create end
         local width = math.min(g.w, name == "About" and 42 or math.max(38, math.floor(g.w*0.72)))
-        local height = math.min(g.h-4, name == "About" and 10 or math.max(11,math.floor(g.h*0.68)))
+        local height = math.min(g.h-2, name == "About" and 10 or math.max(11,math.floor(g.h*0.68)))
         local offset = #d.windows%4
         local x = math.min(g.w-width+1,math.floor((g.w-width)/2)+1+offset*2)
-        local y = math.min(g.h-height-2,math.floor((g.h-height-4)/2)+2+offset)
+        local y = math.min(g.h-height,math.floor((g.h-height-2)/2)+2+offset)
         w = {x=x,y=y,w=width,h=height,name=name}
         w.app = create(d,w,arg)
         d.apps[name] = w
         focus(w)
-        if not pressure and d.options.motion and g.h >= 20 then
+        if not pressure and not options.lowPower and d.options.motion and g.h >= 20 then
             motion = {w=w,y=y,start=d.time()}
-            w.y = math.min(y+3,g.h-height-2)
+            w.y = math.min(y+3,g.h-height)
             d.invalidate(w)
         end
     end
 
     local function dispatch(event,a,b,c)
         if d.popup then
-            if event == "touch" or event == "key_down" then
+            if event == "touch" or event == "key_down" or event == "clipboard" then
                 d.invalidate(d.popup)
                 d.popup.input(event,a,b)
             end
             return
         end
         local w = d.active()
-        if event == "drop" then drag = nil return end
+        if event == "clipboard" and w and w.app.paste then
+            w.app.paste(a)
+            d.invalidate(w)
+            return
+        end
+        if event == "drop" then
+            local path=d.dragPath
+            d.dragPath=nil
+            if path and not drag then
+                for i=#d.windows,1,-1 do
+                    local dest=d.windows[i]
+                    if not dest.hidden and g.inside(dest,a,b) then
+                        if dest.app.receive then
+                            focus(dest)
+                            dest.app.receive(path,a-dest.x,b-dest.y)
+                            d.invalidate(dest)
+                        end
+                        break
+                    end
+                end
+            end
+            if not drag and w and w.app.drop then
+                w.app.drop(a-w.x,b-w.y,c)
+                d.invalidate(w)
+            end
+            drag = nil
+            return
+        end
+        if event == "drag" and not drag and w and w.app.drag and g.inside(w,a,b) then
+            w.app.drag(a-w.x,b-w.y,c)
+            d.invalidate(w)
+            return
+        end
         if event == "drag" and drag and w == drag.w then
             local x = math.max(1,math.min(g.w-w.w+1,a-drag.x))
-            local y = math.max(2,math.min(g.h-w.h-2,b-drag.y))
+            local y = math.max(2,math.min(g.h-w.h,b-drag.y))
             if x == w.x and y == w.y then return end
             d.invalidate(w)
             w.x, w.y = x, y
@@ -257,12 +341,13 @@ local function run(display, shell, first)
             return
         end
         if event ~= "touch" then return end
+        d.dragPath=nil
         drag = nil
         for _, item in ipairs(d.menus) do
             if g.inside(item,a,b) then d.bar.open(d,item) return end
         end
         for _, item in ipairs(d.targets) do
-            if g.inside(item,a,b) then d.open(item.name) return end
+            if g.inside(item,a,b) then d.taskbar.click(d,item) return end
         end
         for i = #d.windows,1,-1 do
             local win = d.windows[i]
@@ -281,39 +366,48 @@ local function run(display, shell, first)
                 return
             end
         end
-        if g.w >= 62 and a >= g.w-13 and a <= g.w-2 and (b == 3 or b == 4) then
-            d.open("Finder","/")
-            return
-        end
         if c == 1 then d.bar.open(d,{name="View",x=a}) end
     end
 
     d.apply()
-    if first then d.open(first) end
+    if first then d.open(first,arg) end
     local refresh, nextDrag = d.time()+5, 0
     while running do
         balance()
+        if next(requests) then poll() end
         if motion then
             local w = motion.w
             local t = math.min(1,(d.time()-motion.start)/0.16)
             d.invalidate(w)
-            w.y = math.min(g.h-w.h-2,motion.y+math.floor(3*(1-t)^3+0.5))
+            w.y = math.min(g.h-w.h,motion.y+math.floor(3*(1-t)^3+0.5))
             d.invalidate(w)
             if t >= 1 then motion = nil end
         end
+        local active=d.active()
+        local animate=active and not d.popup and active.app.playing and active.app.tick
+        local now=d.time()
+        if animate and now >= (active.nextFrame or 0) then
+            local ok,err=pcall(animate,math.min(0.15,now-(active.lastFrame or now)))
+            active.lastFrame=now
+            active.nextFrame=now+(options.lowPower and 0.1 or 0.05)
+            if not ok then active.app.playing=false d.dialog(tostring(err)) end
+            d.invalidate(active)
+        end
         -- Collapse bursts of mouse motion into one repaint. Drop always flushes.
         if damage and (not drag or d.time() >= nextDrag) then
-            if drag then nextDrag = d.time()+0.04 end
+            if drag then nextDrag = d.time()+(options.lowPower and 0.12 or 0.04) end
             local region = damage
             damage = nil
             compositor.paint(d,region)
         end
         if d.chrome or d.time() >= refresh then
             compositor.paint(d,{x=1,y=1,w=g.w,h=1})
-            if d.chrome then compositor.paint(d,{x=1,y=g.h-2,w=g.w,h=3}) end
-            d.chrome, refresh = false, d.time()+5
+            if d.chrome then compositor.paint(d,{x=1,y=g.h,w=g.w,h=1}) end
+            d.chrome, refresh = false, d.time()+(options.lowPower and 30 or 5)
         end
         local timeout = motion and 0.04 or math.max(0,refresh-d.time())
+        if animate then timeout=math.min(timeout,math.max(0,active.nextFrame-d.time())) end
+        if next(requests) then timeout = math.min(timeout,options.lowPower and 0.15 or 0.05) end
         if drag and damage then timeout = math.min(timeout,math.max(0,nextDrag-d.time())) end
         local event, _, a,b,c = computer.pullSignal(timeout)
         if event then
@@ -323,8 +417,10 @@ local function run(display, shell, first)
         end
     end
 end
-function desktop.run(display,shell,first)
-    local ok, err, warning = pcall(run,display,shell,first)
+function desktop.run(display,shell,first,arg)
+    local requests = {}
+    local ok, err, warning = pcall(run,display,shell,first,requests,arg)
+    for _, job in pairs(requests) do job.close() end
     display.releaseBuffer()
     if not ok then error(err,0) end
     return warning

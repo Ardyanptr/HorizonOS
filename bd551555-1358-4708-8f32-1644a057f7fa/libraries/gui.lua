@@ -1,5 +1,5 @@
 -- Text and fills are clipped to the current damage rectangle.
-return function(display, memory)
+return function(display, memory, forceSoftware)
     local g = {w = display.width, h = display.height}
     local left, top, right, bottom = 1, 1, g.w, g.h
     local background
@@ -9,7 +9,8 @@ return function(display, memory)
         background = nil
         software = load_module("/desktop/scanlines.lua")(display,memory)
     end
-    if not display.allocateBuffer() then fallback() end
+    if forceSoftware or not display.allocateBuffer() then fallback() end
+    function g.renderer() return software and "Software" or "GPU" end
 
     function g.trim()
         if software then software.trim() end

@@ -113,7 +113,7 @@ function commands.help()
     line("         grep [-i] TEXT FILE   wc FILE")
     line("System   uname  uptime  free  df")
     line("         devices  hostname  whoami")
-    line("Desktop  startx  desktop  finder")
+    line("Desktop  startx  finder  browser  store")
     line("Shell    echo  history  clear  help")
     line("Up/Down recall commands. Ctrl+C cancels.", theme.muted)
 end
@@ -242,10 +242,10 @@ function shell.execute(input, session)
     if not ok then session.output(tostring(err), theme.error) end
 end
 
-local function desktop(first)
-    if terminal then return terminal.launch(first) end
+local function desktop(first,arg)
+    if terminal then return terminal.launch(first,arg) end
     local ok, err = pcall(function()
-        return load_module("/desktop/desktop.lua").run(display, shell, first)
+        return load_module("/desktop/desktop.lua").run(display, shell, first,arg)
     end)
     if not ok then
         local shown = pcall(function()
@@ -262,6 +262,8 @@ end
 function commands.startx() desktop() end
 commands.desktop = commands.startx
 function commands.finder() desktop("Finder") end
+function commands.browser(arg) desktop("Browser",arg) end
+function commands.store() desktop("Store") end
 
 function shell.run(metadata)
     if metadata then
@@ -280,7 +282,7 @@ function shell.run(metadata)
     while true do execute(prompt()) end
 end
 
-function shell.reboot()
+function commands.reboot()
     computer.shutdown(true)
 end
 

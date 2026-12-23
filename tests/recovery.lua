@@ -54,8 +54,13 @@ assert(memory.used()==262144 and memory.usage()==25)
 assert(memory.available()==655360)
 free=4096
 assert(memory.available()==0)
-local warning=load_module("/desktop/desktop.lua").run({releaseBuffer=function()end},{})
-assert(warning:match("Low memory"))
+-- Document apps must open without querying available RAM.
+computer.freeMemory=function() error("Unexpected memory query") end
+local context={invalidate=function()end}
+for _,name in ipairs({"sheets","paint"}) do
+    local app=load_module("/applications/"..name..".lua")(context,{name=name,w=38,h=11})
+    assert(app.data and not app.dirty)
+end
 load=native
 print("Crash screen and memory checks passed")
 

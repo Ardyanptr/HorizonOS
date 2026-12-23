@@ -189,8 +189,9 @@ for path,data in pairs(source.files) do
     local _,file=partition.resolve(plan,path)
     if path~="/.horizon-desktop" then assert(target.files[file]==data,path) end
 end
+local limit,used=mounted.space("/home")
 local handle=assert(mounted.open("/home/new","wb"))
-assert(mounted.write(handle,string.rep("y",1808)))
+assert(mounted.write(handle,string.rep("y",limit-used)))
 assert(not mounted.write(handle,"z"))
 mounted.close(handle)
 assert(not mounted.rename("/drivers/display.lua","/home/display.lua"))
@@ -203,6 +204,6 @@ assert(output["Install"] and output["/init.lua -> hdd"] and output["Verified. Re
 offline=true
 output={}
 boot("idle")
-assert(output.Finder and output.Editor and not output.Install)
+assert(output.Finder and output.Start and not output.Install)
 print("Installer boot, Easy install and standalone desktop boot passed")
 

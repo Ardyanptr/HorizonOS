@@ -18,11 +18,6 @@ local function mix(a, b, t)
     return c
 end
 
-function wallpaper.tint(index, surface)
-    local c = colors[index]
-    return mix(surface, mix(c[3],c[4],0.5), 0.18)
-end
-
 function wallpaper.build(g, index)
     local c, tiles = colors[index], {}
     local dx, dy = math.ceil(g.w / 22), math.ceil(g.h / 16)

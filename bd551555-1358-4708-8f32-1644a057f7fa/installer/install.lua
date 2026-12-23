@@ -123,15 +123,20 @@ local function prepare(source,target,config)
         "/drivers/display.lua","/drivers/hardware.lua","/drivers/timer.lua",
         "/system/shell.lua","/system/fileutils.lua","/system/theme.lua","/desktop/preferences.lua"}
     if config.profile == "Desktop" then
-        for _, file in ipairs({"desktop","compositor","menubar","wallpaper","dock","icons",
+        for _, file in ipairs({"desktop","compositor","menubar","wallpaper","taskbar","document",
             "theme","window","scanlines","files"}) do
             required[#required+1] = "/desktop/" .. file .. ".lua"
         end
-        for _, app in ipairs({"about","editor","finder","settings","terminal"}) do
+        for _, app in ipairs({"about","editor","finder","settings","terminal","browser","store","lua","sheets","paint",
+            "rally","physics","mesh","cut"}) do
             required[#required+1] = "/applications/" .. app .. ".lua"
         end
         required[#required+1] = "/libraries/gui.lua"
+        required[#required+1] = "/libraries/ppm.lua"
         required[#required+1] = "/drivers/memory.lua"
+        required[#required+1] = "/drivers/internet.lua"
+        required[#required+1] = "/libraries/web.lua"
+        required[#required+1] = "/libraries/userapp.lua"
     end
     for _, path in ipairs(required) do
         if not seen[path] then error("Missing system file: " .. path,0) end

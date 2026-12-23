@@ -6,7 +6,7 @@ function window.bounds(d, w)
         w.normal = nil
     else
         w.normal = {w.x, w.y, w.w, w.h}
-        w.x, w.y, w.w, w.h = 1, 2, d.g.w, d.g.h - 4
+        w.x, w.y, w.w, w.h = 1, 2, d.g.w, d.g.h - 2
     end
 end
 
