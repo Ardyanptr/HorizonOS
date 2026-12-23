@@ -27,9 +27,10 @@ function display.erase(x, y, w, h)
     gpu.fill(x, y, w, h, " ")
 end
 
-function display.scroll()
-    gpu.copy(1, 2, display.width, display.height - 1, 0, -1)
-    display.erase(1, display.height, display.width, 1)
+function display.scroll(rows)
+    rows = rows or 1
+    gpu.copy(1, 1+rows, display.width, display.height-rows, 0, -rows)
+    display.erase(1, display.height-rows+1, display.width, rows)
 end
 
 function display.text(x, y, text, color)

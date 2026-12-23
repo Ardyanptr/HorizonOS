@@ -9,7 +9,7 @@ local fs = component.proxy(computer.getBootAddress())
 local width, height = display.width - 2, display.height
 local cwd, row = "/", 1
 local history = {}
-local terminal
+local terminal,bootlog
 
 local function path(name)
     if name:sub(1, 1) ~= "/" then name = cwd .. "/" .. name end
@@ -111,11 +111,16 @@ function commands.help()
     line("         cp FILE DEST   mv FILE DEST")
     line("Text     head/tail [-n N] FILE")
     line("         grep [-i] TEXT FILE   wc FILE")
-    line("System   uname  uptime  free  df")
+    line("System   uname  uptime  free  df  dmesg [filter]")
     line("         devices  hostname  whoami")
+    line("Monitor  top  htop  btop   Q to quit")
     line("Desktop  startx  finder  browser  store")
     line("Shell    echo  history  clear  help")
     line("Up/Down recall commands. Ctrl+C cancels.", theme.muted)
+end
+
+function commands.dmesg(filter)
+    if bootlog then bootlog.dump(line,filter) else fail("No boot log available") end
 end
 
 function commands.clear()
@@ -221,6 +226,37 @@ function commands.devices()
     end
 end
 
+local function monitor(mode)
+    if terminal then return terminal.monitor(mode) end
+    local view=load_module("/system/monitor.lua")(mode)
+    local colors={side=theme.border,panel=theme.background,text=theme.text,muted=theme.muted,
+        accent=theme.accent,selected=0x244C70}
+    local v={w=display.width,h=height,fill=display.fill}
+    function v.text(x,y,msg,fg,bg)
+        display.background(bg or colors.panel)
+        display.text(x,y,msg:sub(1,v.w-x+1),fg)
+    end
+    local nextSample=computer.uptime()+1
+    local redraw=true
+    while true do
+        if redraw then display.clear(colors.panel) view.draw(v,colors) redraw=false end
+        local event,_,c,k=computer.pullSignal(math.max(0,nextSample-computer.uptime()))
+        if event=="key_down" then
+            if view.key(c,k) then break end
+            redraw=true
+        end
+        if computer.uptime()>=nextSample then
+            view.sample()
+            nextSample=computer.uptime()+1
+            redraw=true
+        end
+    end
+    commands.clear()
+end
+for _,mode in ipairs({"top","htop","btop"}) do
+    commands[mode]=function() monitor(mode) end
+end
+
 local function execute(input)
     local name, arg = input:match("^%s*(%S+)%s*(.-)%s*$")
     if name and commands[name] then
@@ -242,12 +278,14 @@ function shell.execute(input, session)
     if not ok then session.output(tostring(err), theme.error) end
 end
 
-local function desktop(first,arg)
+local function desktop(first,arg,log)
     if terminal then return terminal.launch(first,arg) end
     local ok, err = pcall(function()
-        return load_module("/desktop/desktop.lua").run(display, shell, first,arg)
+        return load_module("/desktop/desktop.lua").run(display, shell, first,arg,log)
     end)
+    if shell.locked then error("Lock screen unavailable",0) end
     if not ok then
+        if log then log.fail("desktop: "..tostring(err)) end
         local shown = pcall(function()
             load_module("/kernel/crash.lua").show("desktop",err,true)
         end)
@@ -265,20 +303,54 @@ function commands.finder() desktop("Finder") end
 function commands.browser(arg) desktop("Browser",arg) end
 function commands.store() desktop("Store") end
 
-function shell.run(metadata)
+function shell.run(metadata,log)
+    bootlog=log
     if metadata then
+        log.info("vfs: creating partition proxy")
         fs = assert(drivers.load("filesystem").proxy(fs,metadata))
+        for _,v in ipairs(fs.volumes) do
+            local ok,exists=pcall(fs.isDirectory,v.mount)
+            if ok and exists then log.ok("vfs: mounted "..v.id.." at "..v.mount)
+            elseif v.mount=="/" then error("Root volume missing",0)
+            else log.warn("vfs: missing mount directory "..v.mount) end
+        end
     end
     shell.fs = fs
     fileutils(commands, fs, path, line, fail, key, theme)
-    commands.clear()
+    local names={}
+    for name,fn in pairs(commands) do
+        assert(type(fn)=="function","Invalid command "..name)
+        names[#names+1]=name
+    end
+    table.sort(names)
+    for _,name in ipairs(names) do log.ok("shell: registered "..name) end
+    log.ok("shell: "..#names.." commands available")
+    if fs.exists("/.horizon-lock") or fs.exists("/.horizon-lock.hde-old") then
+        local lock=load_module("/desktop/lock.lua")
+        log.info("session: passcode required")
+        log.detach()
+        lock.boot(fs,display)
+        log.ok("session: unlocked")
+        display.clear(theme.background)
+    end
     if fs.exists("/.horizon-desktop") then
-        local ok, prefs = pcall(function()
+        log.info("desktop: reading preferences")
+        local ok,prefs=pcall(function()
             return load_module("/desktop/preferences.lua").read(fs)
         end)
-        if ok and prefs.startup then desktop() end
-    end
-    line("HorizonOS - type help for commands.")
+        if not ok then log.warn("preferences: "..tostring(prefs))
+        elseif prefs.startup then
+            log.info("desktop: automatic startup enabled")
+            desktop(nil,nil,log)
+        else log.info("desktop: automatic startup disabled") end
+    else log.info("boot: console profile") end
+    local nextRow=log.finish("shell")
+    if nextRow then
+        display.background(theme.background)
+        row=math.min(height,nextRow)
+        if nextRow>height then display.scroll() end
+    else commands.clear() end
+    line("HorizonOS - type help for commands, dmesg for boot records.")
     while true do execute(prompt()) end
 end
 

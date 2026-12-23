@@ -1,13 +1,24 @@
 local taskbar = {}
-local apps = {"Finder","Terminal","Editor","Settings","Trash","Browser","Store","About","Sheets","Paint"}
+local apps = {"Finder","Terminal","Editor","Settings","Trash","Browser","Store","About","Office >","Paint","Tasks"}
 local pinned = {Finder=true,Terminal=true,Browser=true}
+local office = {"Sheets","Words","Slides"}
 local studio = {"Rally","Physics","Mesh","Cut"}
 local short = {Finder="Files",Terminal="Term",Browser="Web",Settings="Prefs",Editor="Edit",Sheets="Sheet"}
 
 function taskbar.start(d)
     local items = {}
     for _, name in ipairs(apps) do
-        items[#items+1] = {name,function() d.open(name) end}
+        if name=="Office >" then
+            items[#items+1]={name,function()
+                local list={}
+                for _,app in ipairs(office) do
+                    list[#list+1]={app,function() d.open(app) end}
+                end
+                d.menu(1,d.g.h-6,list)
+            end}
+        else
+            items[#items+1] = {name=="Tasks" and "Task Manager" or name,function() d.open(name) end}
+        end
     end
     items[#items+1] = {"Games & Studio >",function()
         local list={}
@@ -25,6 +36,9 @@ function taskbar.draw(d)
     local names = {"Finder","Terminal","Browser"}
     for _, name in ipairs(apps) do
         if not pinned[name] and d.apps[name] then names[#names+1] = name end
+    end
+    for _,name in ipairs(office) do
+        if d.apps[name] then names[#names+1]=name end
     end
     if d.apps.Lua then names[#names+1]="Lua" end
     for _,name in ipairs(studio) do

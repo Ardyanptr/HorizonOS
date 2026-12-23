@@ -20,10 +20,18 @@ return function(d,w)
         app.output("Use Finder for removals in Desktop.")
         return 110
     end
+    local monitor
+    function app.monitor(mode)
+        monitor=load_module("/system/monitor.lua")(mode,d,w)
+        app.sample=monitor.sample
+        w.title="Terminal / "..mode
+    end
     function app.scroll(delta)
+        if monitor then return monitor.scroll(delta) end
         scroll = math.max(0,math.min(#rows,scroll+delta*2))
     end
     function app.draw(v,t)
+        if monitor then return monitor.draw(v,t) end
         local start = math.max(1,#rows-v.h+2-scroll)
         for i=start,math.min(#rows,start+v.h-2) do
             local entry = rows[i]
@@ -32,6 +40,10 @@ return function(d,w)
         v.text(2,v.h,(app.cwd .. " $ " .. input .. "_"):sub(-(v.w-2)),t.accent)
     end
     function app.key(char,code)
+        if monitor then
+            if monitor.key(char,code) then monitor,app.sample,w.title=nil,nil,nil end
+            return
+        end
         scroll = 0
         if code == 28 or code == 156 then
             if input == "exit" then d.close(w) return end

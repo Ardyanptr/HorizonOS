@@ -12,6 +12,7 @@ local function compose(d, r)
     if r.y == 1 then d.bar.draw(d) end
     if r.y < g.h and r.y + r.h > 2 then
         d.wall()
+        d.widgets.draw()
         for _, w in ipairs(d.windows) do
             if not w.hidden and w.x < r.x+r.w and w.x+w.w > r.x
                 and w.y < r.y+r.h and w.y+w.h > r.y then

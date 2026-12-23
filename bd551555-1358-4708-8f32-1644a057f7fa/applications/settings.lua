@@ -4,7 +4,8 @@ return function(d,w)
     local tab, selected, status = 1,1,"Tab switches pages"
     local labels = {
         {"Wallpaper","Appearance","Start in","Animations","Low power"},
-        {"Display","Free RAM","Internet Card","Internet access","Renderer"}
+        {"Display","Free RAM","Internet Card","Internet access","Renderer"},
+        {"Passcode","Remove passcode","Lock now"}
     }
     local function toggle(value) return value and "On" or "Off" end
     local card, ram
@@ -16,12 +17,19 @@ return function(d,w)
     end
 
     local function page(index)
-        tab,selected = index,index==1 and 1 or 4
+        tab,selected = index,index==2 and 4 or 1
+        if index==3 then status="Changes save immediately" else status="Tab switches pages" end
         if tab==2 then app.refresh() end
     end
 
     local function change(i)
         selected = i
+        if tab==3 then
+            if i==1 then status=d.passcode(false)
+            elseif i==2 and d.hasPasscode() then status=d.passcode(true)
+            elseif i==3 then d.lock() end
+            return
+        end
         if i==6 then
             local ok,reason = d.prefs.save(d.fs,options)
             status = ok and "Saved" or (reason or "Save failed")
@@ -54,10 +62,14 @@ return function(d,w)
     function app.draw(v,t)
         v.text(3,1,"General",tab==1 and t.accent or t.muted)
         v.text(15,1,"Hardware",tab==2 and t.accent or t.muted)
+        v.text(27,1,"Security",tab==3 and t.accent or t.muted)
         local values
         if tab==1 then
             values={d.names[options.wall],options.light and "Light" or "Dark",
                 options.startup and "Desktop" or "Shell",toggle(options.motion),toggle(options.lowPower)}
+        elseif tab==3 then
+            local enabled=d.hasPasscode()
+            values={enabled and "Change" or "Set up",enabled and "Remove" or "Off","F12"}
         else
             values={d.g.w.."x"..d.g.h.." "..d.g.renderer(),ram,card,
                 toggle(options.network),options.software and "Software" or "Auto"}
@@ -68,20 +80,27 @@ return function(d,w)
             v.text(3,i+2,label,t.text,bg)
             v.text(v.w-#values[i]-2,i+2,values[i],t.accent,bg)
         end
+        if tab==3 then
+            v.text(2,7,"Protects startup and manual lock.",t.muted)
+            v.text(2,v.h,status,t.accent)
+            return
+        end
         v.text(2,v.h,status,t.muted,t.panel,v.w-11)
         v.text(v.w-8,v.h,"[Save]",t.accent,selected==6 and t.selected or t.panel)
     end
     function app.touch(x,y)
-        if y==1 then page(x<13 and 1 or 2)
-        elseif y==w.h-2 and x>=w.w-10 then change(6)
-        elseif y>=3 and y<=7 then change(y-2) end
+        if y==1 then page(x<13 and 1 or x<25 and 2 or 3)
+        elseif tab~=3 and y==w.h-2 and x>=w.w-10 then change(6)
+        elseif y>=3 and y<=#labels[tab]+2 then change(y-2) end
     end
     function app.key(char,code)
-        if code==15 or code==203 or code==205 then page(3-tab)
-        elseif char==19 then change(6)
+        local count=tab==3 and 3 or 6
+        if code==15 or code==205 then page(tab%3+1)
+        elseif code==203 then page((tab+1)%3+1)
+        elseif char==19 and tab~=3 then change(6)
         elseif code==28 then change(selected)
-        elseif code==200 then selected=(selected-2)%6+1
-        elseif code==208 then selected=selected%6+1 end
+        elseif code==200 then selected=(selected-2)%count+1
+        elseif code==208 then selected=selected%count+1 end
     end
     page(1)
     return app

@@ -12,7 +12,7 @@ return function(d,w,extension,decode,encode)
     end
 
     function app.open(name)
-        local data=decode(name~="" and files.read(d.fs,name,65536) or nil)
+        local data=decode(name~="" and files.read(d.fs,name,65536) or nil,name)
         path=name~="" and name or nil
         saved,history,index=data,{data},1
         update()
@@ -34,13 +34,17 @@ return function(d,w,extension,decode,encode)
         if index<#history then index=index+1 update() end
     end
 
+    local function suffix()
+        return app.extension and app.extension(path) or extension
+    end
     local function save(name,replace)
+        local extension=suffix()
         if name:sub(1,1)~="/" or name:find("//",1,true) or name:sub(-1)=="/" then
             error("Enter an absolute file path",0)
         end
         for part in name:gmatch("[^/]+") do files.join("/",part) end
         if name:lower():sub(-#extension)~=extension then name=name..extension end
-        local text=encode(app.data)
+        local text=encode(app.data,name)
         if #text>65536 then error("Document exceeds 64 KiB",0) end
         files.save(d.fs,name,text,replace)
         path,saved=name,app.data
@@ -49,10 +53,13 @@ return function(d,w,extension,decode,encode)
     end
 
     function app.saveAs()
-        d.dialog("Save as "..extension,path or "/",function(name) save(name,false) end,"Save")
+        local ext=suffix()
+        local initial=path or "/"
+        if app.extension and path then initial=path:gsub("%.[^./]+$","")..ext end
+        d.dialog("Save as "..ext,initial,function(name) save(name,false) end,"Save")
     end
     function app.save()
-        if path then save(path,true) else app.saveAs() end
+        if path and (not app.extension or path:lower():sub(-#suffix())==suffix()) then save(path,true) else app.saveAs() end
     end
     function app.new() d.open(w.name,"") end
     function app.shortcut(char)

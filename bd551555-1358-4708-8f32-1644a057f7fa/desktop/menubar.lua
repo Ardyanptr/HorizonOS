@@ -28,11 +28,11 @@ function bar.open(d, item)
     local function open(name) return function() d.open(name) end end
     local menus = {
         H = {{"About HorizonOS",open("About")}, {"Settings",open("Settings")},
-            {"Log Out",d.logout}, {"Restart",function() d.power(true) end},
+            {"Lock screen  F12",d.lock}, {"Log Out",d.logout}, {"Restart",function() d.power(true) end},
             {"Shut Down",function() d.power(false) end}},
         File = {{"Finder",open("Finder")}, {"New document",function() d.open("Editor","") end}, {"Terminal",open("Terminal")}},
         Edit = {{"Settings",open("Settings")}},
-        View = {{"Wallpaper",open("Settings")}},
+        View = {{"Add widgets",d.widgets.menu},{"Task Manager",open("Tasks")},{"Wallpaper",open("Settings")}},
         Go = {{"Horizon HD",function() d.open("Finder","/") end}, {"Trash",open("Trash")}}
     }
     local list = menus[item.name]

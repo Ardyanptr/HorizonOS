@@ -1,21 +1,31 @@
 local desktop = {}
 
-local function run(display, shell, first, requests, arg)
+local function run(display, shell, first, requests, arg, log)
     local drivers = load_module("/drivers/drivers.lua")
     local memory = drivers.load("memory")
     local prefs = load_module("/desktop/preferences.lua")
     local fs = shell.fs or component.proxy(computer.getBootAddress())
     local options = prefs.read(fs)
-    local g = load_module("/libraries/gui.lua")(display,memory,options.software)
+    local gui = load_module("/libraries/gui.lua")
     local palette = load_module("/desktop/theme.lua")
     local wallpaper = load_module("/desktop/wallpaper.lua")
     local compositor = load_module("/desktop/compositor.lua")
     local d = {
-        g=g, shell=shell, windows={}, apps={}, time=drivers.load("timer").uptime,
+        shell=shell, windows={}, apps={}, time=drivers.load("timer").uptime,
         fs=fs, prefs=prefs, names=wallpaper.names,
         window=load_module("/desktop/window.lua"), taskbar=load_module("/desktop/taskbar.lua"),
         bar=load_module("/desktop/menubar.lua")
     }
+    if log then
+        log.info("desktop: "..(options.light and "light" or "dark").." theme")
+        log.info("desktop: power saving "..(options.lowPower and "on" or "off"))
+        log.info("desktop: network preference "..(options.network and "on" or "off"))
+        log.info("video: "..(options.software and "software requested" or "trying GPU buffer"))
+        log.detach()
+    end
+    local g=gui(display,memory,options.software)
+    d.g=g
+    if log then log.ok("video: "..g.renderer().." renderer initialized") end
     d.options = options
     local running, drag, damage, motion = true
 
@@ -251,6 +261,7 @@ local function run(display, shell, first, requests, arg)
         d.invalidate(w)
     end
 
+    local serial=0
     function d.open(name, arg)
         local w = d.apps[name]
         if w then
@@ -269,10 +280,12 @@ local function run(display, shell, first, requests, arg)
         local offset = #d.windows%4
         local x = math.min(g.w-width+1,math.floor((g.w-width)/2)+1+offset*2)
         local y = math.min(g.h-height,math.floor((g.h-height-2)/2)+2+offset)
-        w = {x=x,y=y,w=width,h=height,name=name}
+        serial=serial+1
+        w = {x=x,y=y,w=width,h=height,name=name,id=serial,started=d.time()}
         w.app = create(d,w,arg)
         d.apps[name] = w
         focus(w)
+        if w.app.sample then w.app.sample() end
         if not pressure and not options.lowPower and d.options.motion and g.h >= 20 then
             motion = {w=w,y=y,start=d.time()}
             w.y = math.min(y+3,g.h-height)
@@ -280,7 +293,32 @@ local function run(display, shell, first, requests, arg)
         end
     end
 
+    local security
+    local function securityModule()
+        if not security then security=load_module("/desktop/lock.lua") end
+        return security
+    end
+    function d.hasPasscode() return securityModule().enabled(fs) end
+    function d.passcode(remove)
+        d.invalidate()
+        d.chrome=true
+        return securityModule().configure(fs,g,remove)
+    end
+    function d.lock()
+        if not d.hasPasscode() then
+            return d.dialog("Set a passcode in Settings > Security first.")
+        end
+        dismiss()
+        drag,d.dragPath,motion=nil,nil,nil
+        shell.locked=true
+        security.unlock(fs,g,false)
+        shell.locked=false
+        d.chrome=true
+        d.invalidate()
+    end
+
     local function dispatch(event,a,b,c)
+        if event=="key_down" and b==88 then return d.lock() end
         if d.popup then
             if event == "touch" or event == "key_down" or event == "clipboard" then
                 d.invalidate(d.popup)
@@ -288,6 +326,7 @@ local function run(display, shell, first, requests, arg)
             end
             return
         end
+        if d.widgets.input(event,a,b) then return end
         local w = d.active()
         if event == "clipboard" and w and w.app.paste then
             w.app.paste(a)
@@ -310,11 +349,22 @@ local function run(display, shell, first, requests, arg)
                     end
                 end
             end
-            if not drag and w and w.app.drop then
+            if not path and not drag and w and w.app.drop then
                 w.app.drop(a-w.x,b-w.y,c)
                 d.invalidate(w)
             end
             drag = nil
+            return
+        end
+        -- Bring the receiver forward as soon as a file crosses its visible edge.
+        if event == "drag" and d.dragPath and not drag then
+            for i=#d.windows,1,-1 do
+                local dest=d.windows[i]
+                if not dest.hidden and g.inside(dest,a,b) then
+                    if dest.app.receive then focus(dest) end
+                    break
+                end
+            end
             return
         end
         if event == "drag" and not drag and w and w.app.drag and g.inside(w,a,b) then
@@ -366,10 +416,14 @@ local function run(display, shell, first, requests, arg)
                 return
             end
         end
-        if c == 1 then d.bar.open(d,{name="View",x=a}) end
+        if c==1 then d.menu(a,b,{{"Add widgets",d.widgets.menu},{"Task Manager",function() d.open("Tasks") end},{"Wallpaper",function() d.open("Settings") end}})
+        else d.widgets.touch(a,b) end
     end
 
+    d.widgets=load_module("/desktop/widgets.lua")(d)
+    local nextSample=0
     d.apply()
+    if log then log.ok("desktop: theme and background applied") end
     if first then d.open(first,arg) end
     local refresh, nextDrag = d.time()+5, 0
     while running do
@@ -386,6 +440,17 @@ local function run(display, shell, first, requests, arg)
         local active=d.active()
         local animate=active and not d.popup and active.app.playing and active.app.tick
         local now=d.time()
+        local sampling=d.widgets.active()
+        for _,win in ipairs(d.windows) do
+            if not win.hidden and win.app.sample then
+                sampling=true
+                if now>=nextSample then win.app.sample() d.invalidate(win) end
+            end
+        end
+        if sampling and now>=nextSample then
+            d.widgets.sample()
+            nextSample=now+(options.lowPower and 3 or 1)
+        end
         if animate and now >= (active.nextFrame or 0) then
             local ok,err=pcall(animate,math.min(0.15,now-(active.lastFrame or now)))
             active.lastFrame=now
@@ -399,6 +464,11 @@ local function run(display, shell, first, requests, arg)
             local region = damage
             damage = nil
             compositor.paint(d,region)
+            if log then
+                log.ok("compositor: first frame painted via "..g.renderer())
+                log.finish("desktop")
+                log=nil
+            end
         end
         if d.chrome or d.time() >= refresh then
             compositor.paint(d,{x=1,y=1,w=g.w,h=1})
@@ -406,6 +476,7 @@ local function run(display, shell, first, requests, arg)
             d.chrome, refresh = false, d.time()+(options.lowPower and 30 or 5)
         end
         local timeout = motion and 0.04 or math.max(0,refresh-d.time())
+        if sampling then timeout=math.min(timeout,math.max(0,nextSample-d.time())) end
         if animate then timeout=math.min(timeout,math.max(0,active.nextFrame-d.time())) end
         if next(requests) then timeout = math.min(timeout,options.lowPower and 0.15 or 0.05) end
         if drag and damage then timeout = math.min(timeout,math.max(0,nextDrag-d.time())) end
@@ -413,13 +484,14 @@ local function run(display, shell, first, requests, arg)
         if event then
             if motion and (event == "touch" or event == "key_down") then motion = nil end
             local ok, err = pcall(dispatch,event,a,b,c)
+            if shell.locked then error("Lock screen unavailable",0) end
             if not ok then d.dialog(tostring(err)) end
         end
     end
 end
-function desktop.run(display,shell,first,arg)
+function desktop.run(display,shell,first,arg,log)
     local requests = {}
-    local ok, err, warning = pcall(run,display,shell,first,requests,arg)
+    local ok, err, warning = pcall(run,display,shell,first,requests,arg,log)
     for _, job in pairs(requests) do job.close() end
     display.releaseBuffer()
     if not ok then error(err,0) end

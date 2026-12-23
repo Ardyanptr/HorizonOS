@@ -4,7 +4,7 @@ return function(d,w,start)
     local ppm=load_module("/libraries/ppm.lua")
     local function decode(text)
         local clips={}
-        for line in (text or ""):gmatch("[^\n]+") do
+        for line in (text or ""):gmatch("[^\r\n]+") do
             local n,path=line:match("^(%d+) (/.+)$")
             assert(path and tonumber(n)>0 and tonumber(n)<=600 and #clips<256,"Invalid Cut project")
             clips[#clips+1]={path=path,n=tonumber(n)}
@@ -19,7 +19,7 @@ return function(d,w,start)
     local app=load_module("/desktop/document.lua")(d,w,".cut",decode,encode)
     local bin,offset,index,elapsed,first,source,target={},0,1,0,1
     local budget,cache,used=16,{},0
-    local frame,message
+    local frame,message,pending
     function app.trim() cache,used={},0 end
     local function preview()
         frame,message=nil,nil
@@ -45,7 +45,8 @@ return function(d,w,start)
         preview()
     end
     function app.reset()
-        app.playing,source,target=false,nil,nil
+        app.playing,source,target,pending=false,nil,nil,nil
+        first=1
         selectClip(1)
     end
     local function import(path)
@@ -86,6 +87,7 @@ return function(d,w,start)
         if #app.data>0 then app.playing=not app.playing end
     end
     function app.tick(dt)
+        if not app.playing or not app.data[index] then return end
         elapsed=elapsed+dt*10
         local before=index
         while elapsed>=app.data[index].n do
@@ -98,7 +100,7 @@ return function(d,w,start)
         local width,height=v.w-15,v.h-5
         v.fill(15,2,width+1,height,0x101622)
         if not frame then
-            v.text(16,3,message or "Drag bin to track",t.muted,0x101622)
+            v.text(16,3,message or "Select media, then click V1",t.muted,0x101622)
             return
         end
         local cols=#frame[1]/3
@@ -122,14 +124,15 @@ return function(d,w,start)
         v.fill(1,2,14,v.h-5,t.side)
         for i=1,v.h-5 do
             local item=bin[offset+i]
-            if item then v.text(1,i+1,item.name,t.text,t.side,13) end
+            if item then v.text(1,i+1,item.name,t.text,item==pending and 0x126767 or t.side,13) end
         end
         drawFrame(v,t)
         local c=app.data[index]
-        v.text(1,v.h-2,c and string.format("%d/%d  %.1fs  %s",index,#app.data,c.n/10,c.path) or "V1   Drop clips below",t.muted)
-        local count=math.floor(v.w/6)
+        v.text(1,v.h-2,pending and ("V1   Place "..pending.name) or c and string.format("%d/%d  %.1fs  %s",index,#app.data,c.n/10,c.path) or "V1   Drop media here",t.muted)
+        local count=math.ceil(v.w/6)
         first=math.max(1,math.min(index,math.max(first,index-count+1)))
         v.fill(1,v.h-1,v.w,1,t.side)
+        if not c and not target then v.text(1,v.h-1,"  + Drop PPM or CUT",t.text,t.side) end
         for i=first,first+count-1 do
             local bg=i==target and 0xAC602A or i==index and 0x126767 or 0x394C78
             if app.data[i] or i==target then
@@ -139,13 +142,14 @@ return function(d,w,start)
         v.text(1,v.h,"+/- length  Del cut  Arrows seek",t.muted)
     end
     local function slot(x,y)
-        if y==w.h-3 and x>=1 and x<=w.w-2 then
+        if y>=w.h-4 and y<=w.h-2 and x>=1 and x<=w.w-2 then
             return math.min(#app.data+1,first+math.floor((x-1)/6))
         end
     end
     function app.touch(x,y)
         source,target=nil,nil
         if y==1 then
+            pending=nil
             if x<=7 then browse()
             elseif x>=10 and x<=13 then toggle()
             elseif x>=19 and x<=27 then
@@ -153,12 +157,17 @@ return function(d,w,start)
                 app.trim()
                 preview()
             elseif x>=28 then app.save() end
-        elseif y>=2 and y<=w.h-5 and x<=14 then
+        elseif y>=2 and y<=w.h-5 and x>=1 and x<=14 then
             source=bin[offset+y-1]
+            pending=source
             if source then app.playing=false end
         else
             local i=slot(x,y)
-            if i and app.data[i] then app.playing=false selectClip(i) source=i end
+            if not i then pending=nil
+            elseif pending then
+                source=pending
+                app.drop(x,y)
+            elseif i and app.data[i] then app.playing=false selectClip(i) source=i end
         end
     end
     function app.drag(x,y) if source then target=slot(x,y) end end
@@ -166,6 +175,7 @@ return function(d,w,start)
         local from,i=source,slot(x,y)
         source,target=nil,nil
         if not from or not i or i==from then return end
+        pending=nil
         local data=copy()
         if type(from)=="number" then
             local clip=table.remove(data,from)
@@ -179,10 +189,11 @@ return function(d,w,start)
     function app.scroll(n) offset=math.max(0,math.min(#bin-1,offset-n)) end
     function app.receive(path,x,y)
         import(path)
-        source=bin[#bin]
+        pending=bin[#bin]
+        source=pending
         app.drop(x,y)
     end
-    function app.paste(path) import(path) end
+    function app.paste(path) import(path) pending=bin[#bin] end
     function app.key(c,k)
         local clip=app.data[index]
         if c==32 then toggle()

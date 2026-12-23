@@ -112,7 +112,7 @@ local function prepare(source,target,config)
                 if not volume then error(dest,0) end
                 directory(dest)
                 walk(path,depth+1)
-            elseif path ~= "/.horizon-desktop" then
+            elseif path ~= "/.horizon-desktop" and path ~= "/.horizon-widgets" and not path:match("^/%.horizon%-lock") then
                 payload(path)
             end
         end
@@ -121,16 +121,17 @@ local function prepare(source,target,config)
     local required = {"/init.lua","/kernel/core.lua","/kernel/logger.lua","/kernel/crash.lua",
         "/drivers/drivers.lua","/drivers/partition.lua","/drivers/filesystem.lua",
         "/drivers/display.lua","/drivers/hardware.lua","/drivers/timer.lua",
-        "/system/shell.lua","/system/fileutils.lua","/system/theme.lua","/desktop/preferences.lua"}
+        "/system/shell.lua","/system/monitor.lua","/system/fileutils.lua","/system/theme.lua","/desktop/preferences.lua"}
     if config.profile == "Desktop" then
-        for _, file in ipairs({"desktop","compositor","menubar","wallpaper","taskbar","document",
+        for _, file in ipairs({"desktop","compositor","menubar","wallpaper","taskbar","widgets","document","office","lock",
             "theme","window","scanlines","files"}) do
             required[#required+1] = "/desktop/" .. file .. ".lua"
         end
-        for _, app in ipairs({"about","editor","finder","settings","terminal","browser","store","lua","sheets","paint",
+        for _, app in ipairs({"about","tasks","editor","finder","settings","terminal","browser","store","lua","sheets","words","slides","paint",
             "rally","physics","mesh","cut"}) do
             required[#required+1] = "/applications/" .. app .. ".lua"
         end
+        required[#required+1] = "/libraries/pbkdf2.lua"
         required[#required+1] = "/libraries/gui.lua"
         required[#required+1] = "/libraries/ppm.lua"
         required[#required+1] = "/drivers/memory.lua"

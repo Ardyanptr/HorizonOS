@@ -7,28 +7,46 @@ function crash.show(stage, reason, recoverable)
     if gpu.setActiveBuffer then pcall(gpu.setActiveBuffer,0) end
     if gpu.getScreen and not gpu.getScreen() then gpu.bind(component.list("screen")()) end
     local w,h = gpu.getResolution()
-    gpu.setBackground(0x103A8A)
-    gpu.setForeground(0xFFFFFF)
+    local white, accent, muted = 0xFFFFFF, 0x66DDFF, 0xB7CCE6
+    gpu.setBackground(0x0B2042)
+    gpu.setForeground(white)
     gpu.fill(1,1,w,h," ")
-    local width = math.min(w-4,76)
+    local width = math.max(1,math.min(w-4,64))
     local x = math.floor((w-width)/2)+1
-    local top = math.max(1,math.floor((h-12)/2)+1)
-    local function put(y,text)
-        if y <= h then gpu.set(x,y,text:sub(1,width)) end
+    local top = math.max(1,math.floor((h-13)/2)+1)
+    local bottom = math.min(h,top+12)
+    local function put(y,text,color)
+        if y<1 or y>h then return end
+        gpu.setForeground(color or white)
+        gpu.set(x,y,text:sub(1,width))
     end
-    put(top,"HorizonOS   /   System failure")
-    put(top+2,"Stopped in " .. stage)
-    local message = tostring(reason):sub(1,320):gsub("[^ -~]"," ")
-    local last = math.min(h-4,top+7)
-    for y=top+4,last do
-        local start = (y-top-4)*width+1
-        if start > #message then break end
-        put(y,message:sub(start,start+width-1))
+    local actions = recoverable and "Enter  Shell    R  Restart    S  Shut down" or "R  Restart    S  Shut down"
+    if #actions>width then
+        actions = (recoverable and "Enter shell  " or "").."R reboot  S off"
     end
-    gpu.setForeground(0xBEDBFF)
-    put(h-3,string.format("Free RAM   %d KiB", math.floor(computer.freeMemory()/1024)))
-    if recoverable then put(h-1,"Enter   Return to shell") end
-    put(h,"R   Restart      S   Shut down")
+    put(top,"HorizonOS   /   System stopped",accent)
+    if h>=10 then put(top+1,string.rep("-",width),muted) end
+    local row = top+(h>=10 and 3 or 1)
+    if row<bottom then put(row,"Stopped in "..tostring(stage)) end
+    local message = tostring(reason):sub(1,320):gsub("[^ -~]"," "):gsub(" +"," ")
+    local last = bottom-(h>=10 and 4 or 1)
+    for y=row+1,last do
+        if #message==0 then break end
+        local n = width
+        if #message>width then
+            if y==last and width>3 then
+                message=message:sub(1,width-3).."..."
+            else
+                n=message:sub(1,width):match(".*() ") or width
+            end
+        end
+        put(y,message:sub(1,n),muted)
+        message=message:sub(n+1):gsub("^ +","")
+    end
+    if h>=10 then
+        put(bottom-2,string.format("Free memory   %d KiB",math.floor(computer.freeMemory()/1024)),muted)
+    end
+    put(bottom,actions,accent)
     while true do
         local event, _, _, code = computer.pullSignal()
         if event == "key_down" then
