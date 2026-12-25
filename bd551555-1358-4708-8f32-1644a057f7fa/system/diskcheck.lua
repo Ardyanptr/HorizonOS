@@ -1,9 +1,12 @@
+local events = load_module("/kernel/events.lua")
 local diskcheck = {}
 local fs = component.proxy(computer.getBootAddress())
 
 local files = {
     "/init.lua",
     "/kernel/core.lua",
+    "/kernel/events.lua",
+    "/kernel/process.lua",
     "/kernel/logger.lua",
     "/drivers/display.lua",
     "/system/diskcheck.lua",
@@ -40,7 +43,7 @@ function diskcheck.run(log)
             end
 
             bytes=bytes+#data
-            local event, _, _, code = computer.pullSignal(0)
+            local event, _, _, code = events.pull(0)
 
             if event == "key_down" and code == 0x2E then
                 fs.close(handle)

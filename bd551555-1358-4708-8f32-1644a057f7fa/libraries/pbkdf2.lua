@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 -- PBKDF2-HMAC-SHA256, one 32-byte block. Lua 5.2 uses bit32.
 local bits=bit32
 if not bits then
@@ -67,7 +68,7 @@ return function(password,salt,rounds)
     for i=2,rounds do
         u=hmac(bytes(u))
         for j=1,8 do result[j]=xor(result[j],u[j]) end
-        if i%32==0 then computer.pullSignal(0) end
+        if i%32==0 then events.checkpoint() end
     end
     return (bytes(result):gsub(".",function(c) return string.format("%02x",c:byte()) end))
 end

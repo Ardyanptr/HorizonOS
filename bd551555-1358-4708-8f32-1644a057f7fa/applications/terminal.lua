@@ -44,6 +44,7 @@ return function(d,w)
             if monitor.key(char,code) then monitor,app.sample,w.title=nil,nil,nil end
             return
         end
+        local promptOnly = scroll==0
         scroll = 0
         if code == 28 or code == 156 then
             if input == "exit" then d.close(w) return end
@@ -55,12 +56,14 @@ return function(d,w)
             local command = input
             index,input = #history+1,""
             d.shell.execute(command,app)
+            return
         elseif code == 200 or code == 208 then
             index = math.max(1,math.min(#history+1,index+(code == 200 and -1 or 1)))
             input = history[index] or ""
         elseif code == 14 then input = input:sub(1,-2)
         elseif char == 3 then input = ""
         elseif char >= 32 and char <= 126 and #input < 512 then input = input .. string.char(char) end
+        if promptOnly then return {x=w.x+2,y=w.y+w.h-2,w=w.w-4,h=1} end
     end
     app.menus = {View={{"Clear",function() app.reset() d.invalidate(w) end}}}
     app.output("Horizon Shell   |   help   exit")

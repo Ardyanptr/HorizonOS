@@ -37,6 +37,7 @@ return function(display, memory, forceSoftware)
         left, top = math.max(1, x), math.max(1, y)
         right, bottom = math.min(g.w, x + w - 1), math.min(g.h, y + h - 1)
     end
+    function g.bounds() return left, top, right, bottom end
     function g.fill(x, y, w, h, color)
         local r, b = math.min(right, x + w - 1), math.min(bottom, y + h - 1)
         x, y = math.max(left, x), math.max(top, y)

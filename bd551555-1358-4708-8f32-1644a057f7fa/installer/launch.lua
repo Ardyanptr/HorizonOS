@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 local launch = {}
 
 local drivers = load_module("/drivers/drivers.lua")
@@ -198,7 +199,7 @@ function launch.run(install)
             timeout = math.max(0, nextFrame - timer.uptime())
         end
 
-        local event, _, x, y = computer.pullSignal(timeout)
+        local event, _, x, y = events.pull(timeout)
 
 
         local move = 0

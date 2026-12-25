@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 -- A modal prompt owns the input queue until it finishes. No app sees keystrokes.
 local lock={}
 local path="/.horizon-lock"
@@ -73,11 +74,11 @@ local function prompt(g,title,cancel,verify)
         if wait>0 then
             status="Try again in "..wait.."s"
             paint()
-            computer.pullSignal(math.max(0,math.min(1,untilTime-computer.uptime())))
+            events.pull(math.max(0,math.min(1,untilTime-computer.uptime())))
             if computer.uptime()>=untilTime then status=nil end
         else
             paint()
-            local event,_,char,code=computer.pullSignal()
+            local event,_,char,code=events.pull()
             if event=="touch" and char>=left and char<left+width and code==top+8 then
                 event,char,code="key_down",0,28
             end

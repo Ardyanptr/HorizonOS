@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 local install = {}
 local partition = load_module("/drivers/partition.lua")
 local prefs = load_module("/desktop/preferences.lua")
@@ -7,7 +8,8 @@ local function withFile(fs, path, mode, fn)
     local handle, err = fs.open(path,mode)
     if not handle then error(path .. ": " .. (err or "open failed"),0) end
     local ok, reason = pcall(fn,handle)
-    fs.close(handle)
+    local closed, failure=fs.close(handle)
+    if closed==false or failure then error(failure or "Close failed",0) end
     if not ok then error(reason,0) end
 end
 
@@ -118,7 +120,7 @@ local function prepare(source,target,config)
         end
     end
     walk("",0)
-    local required = {"/init.lua","/kernel/core.lua","/kernel/logger.lua","/kernel/crash.lua",
+    local required = {"/init.lua","/kernel/core.lua","/kernel/events.lua","/kernel/process.lua","/kernel/logger.lua","/kernel/crash.lua",
         "/drivers/drivers.lua","/drivers/partition.lua","/drivers/filesystem.lua",
         "/drivers/display.lua","/drivers/hardware.lua","/drivers/timer.lua",
         "/system/shell.lua","/system/monitor.lua","/system/fileutils.lua","/system/theme.lua","/desktop/preferences.lua"}
@@ -252,7 +254,7 @@ function install.run(config, display)
     end
     display.center(mid+4,"Enter or click to go back",theme.accent)
     while true do
-        local event,_,_,code = computer.pullSignal()
+        local event,_,_,code = events.pull()
         if event == "touch" or (event == "key_down" and code == 28) then return false end
     end
 end

@@ -25,7 +25,7 @@ function files.read(fs, path, limit)
     limit = limit or 16384
     if fs.size(path) > limit then error("File exceeds " .. limit/1024 .. " KiB",0) end
     local handle = assert(fs.open(path,"rb"))
-    local data = ""
+    local chunks = {}
     while true do
         local chunk, err = fs.read(handle,4096)
         if not chunk or chunk == "" then
@@ -33,8 +33,9 @@ function files.read(fs, path, limit)
             if err then error(err,0) end
             break
         end
-        data = data .. chunk
+        chunks[#chunks+1] = chunk
     end
+    local data=table.concat(chunks)
     if data:find("%z") then error("Binary file",0) end
     return data
 end
@@ -72,7 +73,8 @@ function files.transfer(fs, src, dst, move, depth)
         end
     end)
     fs.close(input)
-    fs.close(output)
+    local closed, failure=fs.close(output)
+    if closed==false or failure then ok,reason=false,failure or "Close failed" end
     if not ok then fs.remove(dst) error(reason,0) end
 end
 
@@ -81,9 +83,15 @@ function files.save(fs, path, text, replace)
     local tmp, backup = path .. ".hde-new", path .. ".hde-old"
     if fs.exists(tmp) or fs.exists(backup) then error("Backup path in use",0) end
     if fs.exists(path) and (not replace or fs.isDirectory(path)) then error("Name already in use",0) end
+    -- Lock recovery recognizes its own .hde-old backup during boot.
+    if fs.writeFile and path~="/.horizon-lock" then
+        assert(fs.writeFile(path,text))
+        return
+    end
     local h = assert(fs.open(tmp,"wb"))
     local ok, err = fs.write(h,text)
-    fs.close(h)
+    local closed, failure=fs.close(h)
+    if closed==false or failure then ok,err=false,failure or "Close failed" end
     if not ok then fs.remove(tmp) error(err,0) end
     local exists = fs.exists(path)
     if exists and not fs.rename(path,backup) then fs.remove(tmp) error("Cannot back up file",0) end

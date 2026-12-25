@@ -38,7 +38,8 @@ function prefs.save(fs,p)
     local h, err = fs.open(file,"w")
     if not h then return nil,err end
     local ok, reason = fs.write(h,prefs.encode(p))
-    fs.close(h)
+    local closed, failure=fs.close(h)
+    if closed==false or failure then return nil,failure or "Close failed" end
     return ok,reason
 end
 return prefs

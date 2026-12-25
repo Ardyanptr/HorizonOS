@@ -24,7 +24,9 @@ local function withFile(fs, file, mode, run)
     local handle, err = fs.open(file, mode)
     if not handle then error(err or "Cannot open " .. file, 0) end
     local ok, reason = pcall(run, handle)
-    fs.close(handle)
+    if not ok and mode=='wb' and fs.abort then fs.abort(handle) error(reason,0) end
+    local closed, failure=fs.close(handle)
+    if closed==false or failure then error(failure or "Close failed",0) end
     if not ok then error(reason, 0) end
 end
 

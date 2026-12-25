@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 local kernel = {}
 local drivers = load_module("/drivers/drivers.lua")
 local hardware = drivers.load("hardware")
@@ -61,7 +62,7 @@ function kernel.start(metadata,log)
         log.finish("installer")
         launch.run(function(config) return install.run(config,display) end)
     end
-    while true do computer.pullSignal() end
+    while true do events.pull() end
 end
 
 return kernel

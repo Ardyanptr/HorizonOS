@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 -- Keep recovery independent of the desktop, theme and filesystem drivers.
 local crash = {}
 
@@ -48,7 +49,7 @@ function crash.show(stage, reason, recoverable)
     end
     put(bottom,actions,accent)
     while true do
-        local event, _, _, code = computer.pullSignal()
+        local event, _, _, code = events.pull()
         if event == "key_down" then
             if recoverable and code == 28 then return end
             if code == 19 or code == 31 then

@@ -19,9 +19,14 @@ return function(mode,d,w)
         if #history>80 then table.remove(history,1) end
         rows={}
         if d then
-            for _,win in ipairs(d.windows) do
-                local state=win.hidden and "Hidden" or win==d.active() and "Active" or "Open"
-                rows[#rows+1]={id=win.id,name=win.name,state=state,dirty=win.app.dirty,since=win.started}
+            for id,p in d.processes.list() do
+                local win=d.apps[p.name]
+                if p.thread then
+                    rows[#rows+1]={id=id,name=p.name,state=p.state,since=p.started,background=true}
+                elseif win and win.id==id then
+                    local state=win.hidden and "Hidden" or win==d.active() and "Active" or "Open"
+                    rows[#rows+1]={id=id,name=p.name,state=state,dirty=win.app.dirty,since=p.started}
+                end
             end
         else
             rows={{id=0,name="Kernel",state="Running",since=0},
@@ -41,6 +46,10 @@ return function(mode,d,w)
     end
     local function action(which)
         local row=rows[selected]
+        if row and row.background and which=="close" then
+            d.processes.stop(row.id,"Cancelled in Task Manager")
+            return app.sample()
+        end
         local target=d and row and d.apps[row.name]
         if not target or target.id~=row.id then return end
         if which=="focus" then d.open(target.name)

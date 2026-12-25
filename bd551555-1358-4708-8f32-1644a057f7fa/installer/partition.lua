@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 local editor = {}
 local drivers = load_module("/drivers/drivers.lua")
 local partition = drivers.load("partition")
@@ -95,7 +96,7 @@ local function dialog(display, tui, state, action)
         local accept = button(display, theme, x + w - #label - 4, y + h - 2, label, true)
         local event, source, a, b
         repeat
-            event, source, a, b = computer.pullSignal()
+            event, source, a, b = events.pull()
         until event == "touch" or event == "key_down"
         local touch, key = event == "touch", event == "key_down"
         local function hit(box)

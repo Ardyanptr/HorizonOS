@@ -26,14 +26,15 @@ return function(d)
     end
     local readable=pcall(restore)
     local function save()
-        d.invalidate()
         if not readable then return d.dialog("Cannot read the saved widget layout") end
         local lines={"HW1"}
         for i,box in ipairs(items) do lines[i+1]=box.id.." "..box.x.." "..box.y end
         files.save(fs,path,table.concat(lines,"\n").."\n",true)
     end
     function widgets.sample()
+        local active=d.active()
         for _,box in ipairs(items) do
+            local previous,ratio=box.text,box.ratio
             local n=box.id
             if n==1 or n==4 then
                 local s=n==1 and os and os.time and os.time() or d.time()
@@ -55,7 +56,12 @@ return function(d)
                     box.text=math.floor(box.ratio*100).."% "..(n==2 and "used" or "remaining")
                 end
             end
-            d.invalidate(box)
+            if previous~=box.text or math.floor((ratio or 0)*19)~=math.floor((box.ratio or 0)*19) then
+                if not active or box.x<=active.x or box.y<=active.y
+                    or box.x+box.w>=active.x+active.w or box.y+box.h>=active.y+active.h then
+                    d.invalidate(box)
+                end
+            end
         end
     end
     local function emptySpot()
@@ -76,7 +82,7 @@ return function(d)
             local index
             for i,box in ipairs(items) do if box.id==id then index=i end end
             list[id]={(index and "Remove " or "Add ")..name,function()
-                if index then table.remove(items,index)
+                if index then d.invalidate(table.remove(items,index))
                 else add(id,emptySpot()) end
                 widgets.sample()
                 save()
@@ -104,7 +110,7 @@ return function(d)
         for i=#items,1,-1 do
             local box=items[i]
             if g.inside(box,x,y) then
-                if y==box.y and x>=box.x+18 then table.remove(items,i) save()
+                if y==box.y and x>=box.x+18 then d.invalidate(table.remove(items,i)) save()
                 else
                     moving,dx,dy=box,x-box.x,y-box.y
                     box.changed=false

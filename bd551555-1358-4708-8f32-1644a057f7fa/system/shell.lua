@@ -1,3 +1,4 @@
+local events = load_module("/kernel/events.lua")
 local shell = {}
 local drivers = load_module("/drivers/drivers.lua")
 local display = drivers.load("display")
@@ -45,7 +46,7 @@ end
 local function key()
     if terminal then return terminal.confirm() end
     while true do
-        local event, _, char, code = computer.pullSignal()
+        local event, _, char, code = events.pull()
         if event == "key_down" then return char, code end
     end
 end
@@ -158,7 +159,8 @@ function commands.touch(arg)
     if fs.exists(file) then return fail("Already exists: " .. file) end
     local handle, err = fs.open(file, "a")
     if not handle then return fail(err) end
-    fs.close(handle)
+    local closed, failure=fs.close(handle)
+    if closed==false or failure then fail(failure or "Close failed") end
 end
 
 local function showFile(handle)
@@ -240,7 +242,7 @@ local function monitor(mode)
     local redraw=true
     while true do
         if redraw then display.clear(colors.panel) view.draw(v,colors) redraw=false end
-        local event,_,c,k=computer.pullSignal(math.max(0,nextSample-computer.uptime()))
+        local event,_,c,k=events.pull(math.max(0,nextSample-computer.uptime()))
         if event=="key_down" then
             if view.key(c,k) then break end
             redraw=true
@@ -264,6 +266,7 @@ local function execute(input)
             arg = arg:match('^"(.*)"$') or arg:match("^'(.*)'$") or arg
         end
         local ok, err = pcall(commands[name], arg)
+        if shell.locked then error("Lock screen unavailable",0) end
         if not ok then fail(tostring(err)) end
     elseif name then
         fail(name .. ": command not found")
@@ -329,7 +332,7 @@ function shell.run(metadata,log)
         local lock=load_module("/desktop/lock.lua")
         log.info("session: passcode required")
         log.detach()
-        lock.boot(fs,display)
+        events.private(lock.boot,fs,display)
         log.ok("session: unlocked")
         display.clear(theme.background)
     end

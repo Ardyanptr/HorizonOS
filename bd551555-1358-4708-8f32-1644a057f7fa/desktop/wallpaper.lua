@@ -29,13 +29,26 @@ function wallpaper.build(g, index)
             tiles[#tiles + 1] = mix(a, b, u + 0.12 * math.sin(u * math.pi) * math.sin(5 * t + u))
         end
     end
-    return function()
-        local i = 1
-        for y = 2, g.h, dy do
-            for x = 1, g.w, dx do
-                g.fill(x, y, dx, dy, tiles[i])
-                i = i + 1
+    local columns = math.ceil(g.w/dx)
+    return function(active)
+        -- Visit only tiles in this damage rectangle or software strip.
+        local left,top,right,bottom = g.bounds()
+        local first = math.floor((left-1)/dx)
+        local last = math.floor((right-1)/dx)
+        local row = math.max(0,math.floor((top-2)/dy))
+        for y = 2+row*dy, math.min(g.h-1,bottom), dy do
+            local y1,y2 = math.max(top,y), math.min(bottom,y+dy-1)
+            local covered = active and y1>=active.y and y2<active.y+active.h
+            -- The four rounded corners still show the wallpaper.
+            local inset = covered and (y1==active.y or y2==active.y+active.h-1) and 1 or 0
+            for col=first,last do
+                local x=1+col*dx
+                if not covered or math.max(left,x)<active.x+inset
+                    or math.min(right,x+dx-1)>=active.x+active.w-inset then
+                    g.fill(x,y,dx,dy,tiles[row*columns+col+1])
+                end
             end
+            row=row+1
         end
     end
 end

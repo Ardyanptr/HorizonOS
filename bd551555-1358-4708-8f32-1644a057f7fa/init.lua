@@ -30,11 +30,7 @@ end
 -- The firmware reads /init.lua directly. Resolve subsequent modules using
 -- the installed mount table, even if /drivers lives on a separate volume.
 local plan, partition, metadata
-function load_module(path)
-    if console and path=="/drivers/display.lua" then
-        report("OK","display: reused boot console")
-        return console
-    end
+local function initialize(path)
     local tracing=trace or early
     local before=tracing and computer.uptime()
     if tracing then report("INFO","load: "..path) end
@@ -51,11 +47,37 @@ function load_module(path)
     report("OK",string.format("init: %s (%.1f ms)",path,1000*(computer.uptime()-before)))
     return result
 end
+-- Bootstrap before the virtual filesystem is available.
+local cache = setmetatable({}, {__mode="v"})
+local pinned, loading = {}, {}
+modules = {}
+function load_module(path)
+    if cache[path] ~= nil then return cache[path] end
+    if loading[path] then error("Circular dependency: "..path,0) end
+    loading[path] = true
+    local ok, value = pcall(initialize,path)
+    loading[path] = nil
+    if not ok then error(value,0) end
+    if value == nil then value = true end
+    cache[path] = value
+    if path:match("^/drivers/") or path=="/kernel/events.lua" then pinned[path]=value end
+    return value
+end
+function modules.lazy(path)
+    return function() return load_module(path) end
+end
+function modules.unload(path)
+    if pinned[path] or loading[path] then return false end
+    cache[path]=nil
+    return true
+end
+
 if fs.exists("/.horizon/partitions") then
     report("INFO","storage: reading mount table")
     metadata = read("/.horizon/partitions")
     partition = load_module("/.horizon/partition.lua")
     plan = assert(partition.decode(metadata))
+    -- The bootstrap copy may differ from an updated driver. Keep separate keys.
     assert(plan.address == boot,"Partition table belongs to a different disk")
     report("OK","storage: disk identity verified")
     for _,v in ipairs(plan.volumes) do
