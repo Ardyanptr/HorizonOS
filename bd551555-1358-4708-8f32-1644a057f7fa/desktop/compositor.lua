@@ -18,6 +18,7 @@ local function compose(d, r)
     if top == 1 then d.bar.draw(d) end
     if top < g.h and bottom >= 2 then
         d.wall(active)
+        d.layout.draw(active)
         d.widgets.draw()
         for _, w in ipairs(d.windows) do
             if not w.hidden and w.x <= right and w.x+w.w > left

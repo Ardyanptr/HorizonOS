@@ -116,7 +116,7 @@ return function(d,w,start)
         end
         if s.link then v.text(v.w-7,y,"@ Link",0xFFFFFF,color) end
         if not show then
-            v.text(1,v.h," < Prev   Next >   "..index.." / "..#app.data,t.accent)
+            v.ui.strip(v,t,v.h," < Prev   Next >   "..index.." / "..#app.data,t.accent)
         end
     end
     local function nextSlide()

@@ -8,6 +8,11 @@ return function(light)
         t.bar, t.panel, t.side = 0xDFE7F3, 0xF5F7FC, 0xE6EBF4
         t.text, t.muted, t.accent, t.selected = 0x192436, 0x48576C, 0x1257AC, 0xBDD9FD
     end
+    t.padding,t.gap=2,1
+    t.toolbar=t.side
+    t.mint=light and 0x136D68 or 0x76DFCA
+    t.gold=light and 0x8A510B or 0xF5C379
+    t.title,t.inactive=t.selected,t.bar
     t.light = light
     t.shadow = light and 0x94A3B8 or 0x101421
     return t

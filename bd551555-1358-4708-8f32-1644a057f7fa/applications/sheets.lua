@@ -275,7 +275,7 @@ return function(d,w,start)
                 v.text(x+1,y,label,front,back,9)
             end
         end
-        v.text(2,v.h,"Enter edit   Tab next   fx formulas",t.muted)
+        v.ui.strip(v,t,v.h," Enter edit   Tab next   fx formulas",t.muted)
     end
     function app.touch(x,y)
         if y==2 then edit()

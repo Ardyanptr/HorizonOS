@@ -3,6 +3,8 @@ return function(d,w)
     local balls,gravity,bounce={},22,.86
     local colors={0x54E1CB,0xFF9865,0xA592FF,0xFFE47C}
     local held
+    local slider={kind="slider",x=33,y=1,w=12,h=1,value=bounce,
+        change=function(value) bounce=value end}
     local function add(x,y)
         if #balls>=24 then table.remove(balls,1) end
         balls[#balls+1]={x=x,y=y,u=0,v=0}
@@ -44,17 +46,25 @@ return function(d,w)
     end
     function app.draw(v,t)
         v.fill(1,2,v.w,v.h-2,0x121D31)
-        v.text(1,1,"G gravity "..gravity.."   B bounce "..math.floor(bounce*100).."%",t.accent)
+        v.ui.strip(v,t,1,"G gravity "..gravity.."   B bounce "..math.floor(bounce*100).."%",t.accent)
+        if v.w>=slider.x+slider.w then
+            v.ui.slider(v,t,slider.x,slider.y,slider.w,bounce)
+        end
         for i,p in ipairs(balls) do
             local x,y=1+2*math.floor(p.x),2+math.floor(p.y)
             if x<v.w and y<v.h then v.fill(x,y,2,1,colors[i%4+1]) end
         end
-        v.text(1,v.h,"Drag: toss  R reset  Space: "..(app.playing and "pause" or "run"))
+        v.ui.strip(v,t,v.h,"Drag: toss  R reset  Space: "..(app.playing and "pause" or "run"))
     end
     function app.touch(x,y)
+        if w.w-2>=slider.x+slider.w and d.ui.handle(slider,"touch",x,y) then return end
         if y>=2 and y<w.h-2 then held=add(x/2,y-1.5) end
     end
+    function app.drag(x,y)
+        if slider.pressed then d.ui.handle(slider,"drag",x,y) end
+    end
     function app.drop(x,y)
+        if slider.pressed then d.ui.handle(slider,"drop",x,y) end
         if held then
             held.u,held.v=x-held.x*2,(y-1.5-held.y)*2
             held=nil

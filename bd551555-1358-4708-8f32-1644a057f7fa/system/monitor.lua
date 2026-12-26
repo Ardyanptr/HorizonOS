@@ -20,7 +20,7 @@ return function(mode,d,w)
         rows={}
         if d then
             for id,p in d.processes.list() do
-                local win=d.apps[p.name]
+                local win=d.wm and d.wm.byId[id] or d.apps[p.name]
                 if p.thread then
                     rows[#rows+1]={id=id,name=p.name,state=p.state,since=p.started,background=true}
                 elseif win and win.id==id then
@@ -50,9 +50,9 @@ return function(mode,d,w)
             d.processes.stop(row.id,"Cancelled in Task Manager")
             return app.sample()
         end
-        local target=d and row and d.apps[row.name]
+        local target=d and row and d.wm.byId[row.id]
         if not target or target.id~=row.id then return end
-        if which=="focus" then d.open(target.name)
+        if which=="focus" then d.focus(target)
         elseif which=="hide" then d.minimize(target)
         elseif which=="close" then d.close(target) end
         app.sample()
@@ -127,7 +127,15 @@ return function(mode,d,w)
             local age=row.since and duration(now-row.since) or "--:--:--"
             v.text(2,y,string.format("%3d  %-12s %-8s %s",row.id,row.name..(row.dirty and "*" or ""),row.state,age),t.text,bg)
         end
-        v.text(2,v.h,manager and "Focus  Hide   Close    Sort" or "Q quit   S sort   Up/Down select",t.accent)
+        if manager and v.ui then
+            v.ui.button(v,t,1,v.h,8,"Focus","selected")
+            v.ui.button(v,t,9,v.h,7,"Hide","focused")
+            v.ui.button(v,t,16,v.h,9,"Close","focused")
+            v.ui.button(v,t,25,v.h,8,"Sort","focused")
+            v.ui.scrollbar(v,t,v.w,body,count,first-1,count,#rows)
+        else
+            v.text(2,v.h,manager and "Focus  Hide   Close    Sort" or "Q quit   S sort   Up/Down select",t.accent)
+        end
     end
     app.sample()
     return app

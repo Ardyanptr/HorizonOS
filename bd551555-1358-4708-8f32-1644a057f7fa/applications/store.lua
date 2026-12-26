@@ -112,8 +112,8 @@ return function(d,w)
             end
             return
         end
-        v.text(2,1,loading and "[Cancel]" or "[+ URL]",t.accent)
-        v.text(11,1,"Run",t.accent)
+        v.ui.button(v,t,2,1,8,loading and "Cancel" or "+ URL","selected")
+        v.ui.button(v,t,11,1,4,"Run","focused")
         v.text(16,1,"Source",t.accent)
         v.text(24,1,"Remove",t.accent)
         v.text(2,2,dir,t.muted)

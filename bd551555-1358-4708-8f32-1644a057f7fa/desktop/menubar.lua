@@ -41,6 +41,9 @@ function bar.open(d, item)
         if extra then
             for i = #extra, 1, -1 do table.insert(list, 1, extra[i]) end
         end
+        if item.name=="File" and d.wm.multiple[active.name] then
+            table.insert(list, {"New window",function() d.open(active.name,nil,true) end})
+        end
         if item.name == "File" then table.insert(list, {"Close",function() d.close(active) end}) end
         if item.name == "View" then
             table.insert(list, {"Minimize",function() d.minimize(active) end})

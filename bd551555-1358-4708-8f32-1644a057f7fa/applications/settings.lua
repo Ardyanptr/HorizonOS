@@ -60,9 +60,9 @@ return function(d,w)
     end
 
     function app.draw(v,t)
-        v.text(3,1,"General",tab==1 and t.accent or t.muted)
-        v.text(15,1,"Hardware",tab==2 and t.accent or t.muted)
-        v.text(27,1,"Security",tab==3 and t.accent or t.muted)
+        for i,name in ipairs({"General","Hardware","Security"}) do
+            v.ui.tab(v,t,1+(i-1)*12,1,12,name,tab==i)
+        end
         local values
         if tab==1 then
             values={d.names[options.wall],options.light and "Light" or "Dark",
@@ -74,11 +74,21 @@ return function(d,w)
             values={d.g.w.."x"..d.g.h.." "..d.g.renderer(),ram,card,
                 toggle(options.network),options.software and "Software" or "Auto"}
         end
+        local nextRow=v.ui.container(t.padding,3,v.w-t.padding,0)
         for i,label in ipairs(labels[tab]) do
             local bg = i==selected and t.selected or t.panel
-            v.fill(2,i+2,v.w-2,1,bg)
-            v.text(3,i+2,label,t.text,bg)
-            v.text(v.w-#values[i]-2,i+2,values[i],t.accent,bg)
+            local r=nextRow()
+            if i==selected then v.fill(r.x,r.y,r.w,1,bg) end
+            v.text(3,r.y,label,t.text,bg)
+            if tab==1 and i==1 then
+                v.ui.dropdown(v,t,v.w-14,r.y,13,values[i],bg)
+            elseif tab==1 and i==4 then
+                v.ui.checkbox(v,t,v.w-5,r.y,options.motion,bg)
+            elseif (tab==1 and i==5) or (tab==2 and i==4) then
+                v.ui.switch(v,t,v.w-7,r.y,values[i]=="On",bg)
+            else
+                v.ui.label(v,t,v.w-17,r.y,16,values[i],"right",t.accent,bg)
+            end
         end
         if tab==3 then
             v.text(2,7,"Protects startup and manual lock.",t.muted)
@@ -86,10 +96,16 @@ return function(d,w)
             return
         end
         v.text(2,v.h,status,t.muted,t.panel,v.w-11)
-        v.text(v.w-8,v.h,"[Save]",t.accent,selected==6 and t.selected or t.panel)
+        v.ui.button(v,t,v.w-8,v.h,8,"Save",selected==6 and "selected" or "focused")
     end
     function app.touch(x,y)
         if y==1 then page(x<13 and 1 or x<25 and 2 or 3)
+        elseif tab==1 and y==3 and x>=w.w-16 then
+            local list={}
+            for i,name in ipairs(d.names) do
+                list[i]={name,function() options.wall=i status="Unsaved changes" d.apply() end}
+            end
+            d.menu(w.x+x,w.y+y,list)
         elseif tab~=3 and y==w.h-2 and x>=w.w-10 then change(6)
         elseif y>=3 and y<=#labels[tab]+2 then change(y-2) end
     end

@@ -258,17 +258,20 @@ print("low power idle OK")
 
 -- Count calls to the simulated display, independent of host speed.
 target.data[root..".horizon-desktop"]="HDE2 4 0 1 0 0 0 1"
-local fills,presents=0,0
+local fills,presents,texts=0,0,0
+local write=displayMock.text
+displayMock.text=function(...) texts=texts+1 write(...) end
 displayMock.fill=function() fills=fills+1 end
 displayMock.erase=displayMock.fill
 displayMock.present=function() presents=presents+1 return true end
 local function stats(label)
-    print(label,fills,presents)
+    print(label,fills,texts,presents)
+    texts=0
     fills,presents=0,0
 end
 system=coroutine.create(function() desktop.run(displayMock,{fs=proxy}) end)
 send()
-assert(presents==1)
+assert(presents==1 and texts<=35 and fills<=245)
 stats("desktop")
 key(1)
 stats("menu")
@@ -280,7 +283,7 @@ stats("dismiss")
 drawn={}
 send("touch","screen",22,25,0)
 assert(drawn.Terminal)
-assert(fills<40)
+assert(fills<40 and texts<=21)
 stats("open")
 send("key_down","kb",97,30)
 assert(drawn["/ $ a_"] and fills==1 and presents==1)
@@ -291,7 +294,7 @@ for x=25,34 do
     send("drag","screen",x,5,0)
 end
 send("drop","screen",34,5,0)
-assert(fills<300)
+assert(fills<300 and texts<90 and presents==10)
 stats("drag")
 send("touch","screen",24,5,0)
 stats("close")
@@ -316,8 +319,187 @@ send()
 stats("widgets")
 now=now+1
 send()
-assert(fills==0 and presents==0)
+assert(fills==0 and texts==0 and presents==0)
 stats("idle")
+local mock={g={w=80,h=25,inside=function(box,x,y) return x>=box.x and x<box.x+box.w and y>=box.y and y<box.y+box.h end},
+    fs=proxy,invalidate=noop,dialog=error,time=computer.uptime}
+local shortcuts=load_module("/desktop/shortcuts.lua")
+local layout=shortcuts(mock)
+local opened
+mock.open=function(name) opened=name end
+layout.touch(3,4,0)
+assert(not opened)
+layout.input("drop",3,4)
+layout.touch(3,4,0)
+assert(opened=="Finder")
+layout.touch(3,4,0)
+layout.input("drag",36,10)
+layout.input("drop",36,10)
+layout.create("Paint")
+layout.remove("Editor")
+local restored=shortcuts(mock)
+assert(restored.items[1].x==35 and restored.items[1].y==8 and #restored.items==5)
+assert(restored.items[5].name=="Paint" and restored.pins[2]=="Terminal")
+restored.arrange()
+assert(shortcuts(mock).items[1].x==2)
+local icons=load_module("/desktop/icons.lua")
+assert(icons.get("Missing")==icons.get("File"))
+print("shortcuts OK")
+local windows={g=mock.g,apps={},windows={},time=computer.uptime,processes=pm,
+    options={},invalidate=noop,cancel=noop,dialog=error}
+local manager=load_module("/desktop/manager.lua")(windows,function()
+    return function() return {} end
+end)
+windows.wm=manager
+local one=windows.open("Terminal")
+local two=windows.open("Terminal",nil,true)
+assert(one.id~=two.id and windows.active()==two)
+manager.shortcut("key_down",56)
+manager.shortcut("key_down",15)
+manager.shortcut("key_up",56)
+assert(windows.active()==one)
+windows.minimize(one)
+assert(windows.active()==two)
+windows.focus(one)
+manager.touch(one.x+one.w-2,one.y+one.h-1,0)
+manager.pointer("drop",0,0)
+assert(one.w==38 and one.h==11)
+manager.touch(one.x+10,one.y,0)
+manager.pointer("drop",1,4)
+assert(one.x==1 and one.w==40 and one.normal)
+windows.zoom(one)
+manager.touch(one.x+10,one.y,0)
+manager.pointer("drop",one.x+10,one.y)
+manager.touch(one.x+10,one.y,0)
+assert(one.w==80 and one.h==23)
+windows.zoom(one)
+manager.touch(one.x+10,one.y,0)
+manager.pointer("drop",80,7)
+assert(one.x==41 and one.w==40)
+windows.zoom(one)
+manager.touch(one.x+10,one.y,0)
+manager.pointer("drop",40,1)
+assert(one.x==1 and one.y==2 and one.h==23)
+windows.zoom(one)
+local confirm
+windows.dialog=function(_,_,action) confirm=action end
+one.app.dirty=true
+windows.close(one)
+assert(confirm and manager.byId[one.id])
+confirm()
+assert(not manager.byId[one.id] and windows.apps.Terminal==two)
+windows.close(two)
+assert(not windows.active() and not next(manager.byId) and not next(windows.apps))
+print("window manager OK")
+local taskbar=load_module("/desktop/taskbar.lua")
+mock.layout=restored
+taskbar.pin(mock,"Terminal")
+assert(shortcuts(mock).pins[2]=="Browser")
+taskbar.pin(mock,"Editor")
+assert(shortcuts(mock).pins[3]=="Editor")
+local choices
+windows.layout=mock.layout
+windows.menu=function(_,_,items) choices=items end
+windows.open("Terminal")
+local top=windows.open("Terminal",nil,true)
+taskbar.click(windows,{x=9,count=2,name="Terminal"},0)
+choices[2][2]()
+assert(windows.active()~=top)
+choices[3][2]()
+assert(#windows.windows==3)
+pm.shutdown()
+print("taskbar OK")
+local ui=load_module("/desktop/controls.lua")
+local row=ui.container(2,3,18,1)
+local control=row()
+control.kind="checkbox"
+assert(ui.handle(control,"touch",3,3) and control.value and control.pressed)
+ui.handle(control,"drop",3,3)
+control.disabled=true
+assert(not ui.handle(control,"touch",3,3) and control.value)
+control=row()
+control.kind="slider"
+assert(control.y==5 and ui.handle(control,"touch",19,5) and control.value==1)
+control.kind="input"
+control.value=""
+assert(ui.handle(control,"key_down",65,30) and control.value=="A")
+control.kind="dropdown"
+control.value,control.items=1,{"a","b"}
+assert(ui.handle(control,"key_down",0,28) and control.value==2)
+local testView={fill=noop,text=noop}
+local testTheme=load_module("/desktop/theme.lua")(true)
+for _,state in ipairs({"normal","disabled","selected","pressed","focused"}) do
+    ui.button(testView,testTheme,1,1,10,"Click",state)
+end
+ui.slider(testView,testTheme,1,1,10,0.25)
+ui.scrollbar(testView,testTheme,1,1,5,1,3,10)
+print("controls OK")
+local prefs=load_module("/desktop/preferences.lua")
+target.data[root..".horizon-desktop"]="HDE1 2 1 1 0"
+local legacy=prefs.read(proxy)
+assert(legacy.light and legacy.startup and legacy.wall==2 and not legacy.motion and legacy.network)
+assert(prefs.encode(legacy)=="HDE2 2 1 1 0 0 0 1")
+local function resolution(width,height,software)
+    displayMock.width,displayMock.height=width,height
+    local previous=displayMock.text
+    displayMock.text=function(x,y,text,...)
+        assert(x>=1 and y>=1 and y<=height and x+unicode.len(text)-1<=width,"outside display")
+        previous(x,y,text,...)
+    end
+    displayMock.allocateBuffer=function() return not software end
+    for _,name in ipairs({"Terminal","Editor","Finder","Settings","Tasks","About","Paint","Sheets",
+        "Words","Slides","Rally","Physics","Mesh","Cut","Browser","Store","Lua"}) do
+        launch(name)
+        local wide=math.min(width,name=="About" and 42 or math.max(38,math.floor(width*0.72)))
+        local high=math.min(height-2,name=="About" and 10 or math.max(11,math.floor(height*0.68)))
+        local x=math.floor((width-wide)/2)+1
+        local y=math.floor((height-high-2)/2)+2
+        send("touch","screen",x+wide-2,y+high-1,0)
+        send("drag","screen",width,height,0)
+        send("drop","screen",width,height,0)
+        send("touch","screen",x+6,y,0)
+        send("touch","screen",7,2,0)
+        if name=="Finder" then
+            send("touch","screen",x+width-x-9,y+1,0)
+            send("scroll","screen",x+5,y+4,-1)
+        end
+    end
+    displayMock.text=previous
+    print("resize OK",width,height,software and "software" or "GPU")
+end
+resolution(50,16,true)
+resolution(160,50,false)
+displayMock.width,displayMock.height=80,25
+print("legacy preferences OK")
+local configLarge={g={w=160,h=50},fs=proxy,invalidate=noop,dialog=error}
+local big=shortcuts(configLarge)
+for _,name in ipairs(big.names) do
+    local found=false
+    for _,box in ipairs(big.items) do if box.name==name then found=true end end
+    if not found then big.create(name) end
+end
+configLarge.g={w=50,h=16}
+local compact=shortcuts(configLarge)
+assert(#compact.items<#big.items)
+compact.save()
+configLarge.g={w=160,h=50}
+assert(#shortcuts(configLarge).items==#big.names)
+displayMock.width,displayMock.height=50,16
+system=coroutine.create(function() desktop.run(displayMock,{fs=proxy}) end)
+send()
+drawn={}
+send("touch","screen",2,16,0)
+assert(drawn["Task Manager"])
+send("scroll","screen",2,4,-1)
+key(200)
+key(200)
+assert(drawn["Log Out"])
+key(1)
+drawn={}
+send("touch","screen",2,16,1)
+assert(drawn["Pin / Unpin"])
+displayMock.width,displayMock.height=80,25
+print("compact launcher and layout OK")
 boot="media"
 media.data["/drivers/display.lua"]="return displayMock"
 media.data["/kernel/crash.lua"]="return {show=function(_,e) error(e) end}"

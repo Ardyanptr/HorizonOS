@@ -33,7 +33,7 @@ return function(d,w,first)
         elseif result~=nil then printLine(result) end
     end
     function app.draw(v,t)
-        v.text(2,1,state,state=="Error" and t.close or t.accent)
+        v.ui.strip(v,t,1," "..state,state=="Error" and t.close or t.accent)
         if program then
             local ok,err=pcall(userapp.draw,program,v,t)
             if not ok then failed(err) end

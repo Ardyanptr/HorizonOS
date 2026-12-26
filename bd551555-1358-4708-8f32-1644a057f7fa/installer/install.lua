@@ -114,7 +114,7 @@ local function prepare(source,target,config)
                 if not volume then error(dest,0) end
                 directory(dest)
                 walk(path,depth+1)
-            elseif path ~= "/.horizon-desktop" and path ~= "/.horizon-widgets" and not path:match("^/%.horizon%-lock") then
+            elseif path ~= "/.horizon-desktop" and path ~= "/.horizon-widgets" and path ~= "/.horizon-layout" and not path:match("^/%.horizon%-lock") then
                 payload(path)
             end
         end
@@ -125,7 +125,7 @@ local function prepare(source,target,config)
         "/drivers/display.lua","/drivers/hardware.lua","/drivers/timer.lua",
         "/system/shell.lua","/system/monitor.lua","/system/fileutils.lua","/system/theme.lua","/desktop/preferences.lua"}
     if config.profile == "Desktop" then
-        for _, file in ipairs({"desktop","compositor","menubar","wallpaper","taskbar","widgets","document","office","lock",
+        for _, file in ipairs({"desktop","controls","manager","shortcuts","icons","compositor","menubar","wallpaper","taskbar","widgets","document","office","lock",
             "theme","window","scanlines","files"}) do
             required[#required+1] = "/desktop/" .. file .. ".lua"
         end

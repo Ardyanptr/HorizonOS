@@ -32,12 +32,30 @@ return function(d,w)
     end
     function app.draw(v,t)
         if monitor then return monitor.draw(v,t) end
-        local start = math.max(1,#rows-v.h+2-scroll)
-        for i=start,math.min(#rows,start+v.h-2) do
-            local entry = rows[i]
-            v.text(2,i-start+1,entry[1],not t.light and entry[2] or t.text)
+        -- Wrap only the visible history when the window gets narrower.
+        local width=v.w-2
+        local first=math.max(1,#rows-v.h+2-scroll)
+        local last=math.min(#rows,first+v.h-2)
+        local height=0
+        for i=last,first,-1 do
+            local entry=rows[i]
+            local count=math.max(1,math.ceil(unicode.len(entry[1])/width))
+            entry.base,entry.count=height,count
+            height=height+count
+            if height>=v.h-1 then first=i break end
         end
-        v.text(2,v.h,(app.cwd .. " $ " .. input .. "_"):sub(-(v.w-2)),t.accent)
+        height=math.min(height,v.h-1)
+        for i=first,last do
+            local entry=rows[i]
+            for j=1,entry.count do
+                local y=height-entry.base-entry.count+j
+                if y>=1 then
+                    local text=entry.count==1 and entry[1] or unicode.sub(entry[1],(j-1)*width+1,j*width)
+                    v.text(2,y,text,not t.light and entry[2] or t.text)
+                end
+            end
+        end
+        v.ui.label(v,t,2,v.h,v.w-2,(app.cwd .. " $ " .. input .. "_"):sub(-(v.w-2)),"left",t.accent,t.side)
     end
     function app.key(char,code)
         if monitor then

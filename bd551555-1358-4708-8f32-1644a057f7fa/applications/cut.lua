@@ -120,7 +120,7 @@ return function(d,w,start)
         end
     end
     function app.draw(v,t)
-        v.text(1,1,"+Import  "..(app.playing and "Stop" or "Play").."  RAM - "..budget.."K +  Save",t.accent)
+        v.ui.strip(v,t,1,"+Import  "..(app.playing and "Stop" or "Play").."  RAM - "..budget.."K +  Save",t.accent)
         v.fill(1,2,14,v.h-5,t.side)
         for i=1,v.h-5 do
             local item=bin[offset+i]
@@ -139,7 +139,7 @@ return function(d,w,start)
                 v.text(1+(i-first)*6,v.h-1,string.format(" %3d ",i),0xFFFFFF,bg)
             end
         end
-        v.text(1,v.h,"+/- length  Del cut  Arrows seek",t.muted)
+        v.ui.strip(v,t,v.h,"+/- length  Del cut  Arrows seek",t.muted)
     end
     local function slot(x,y)
         if y>=w.h-4 and y<=w.h-2 and x>=1 and x<=w.w-2 then

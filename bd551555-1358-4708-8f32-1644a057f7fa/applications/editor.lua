@@ -40,6 +40,7 @@ return function(d,w,start)
         top = math.max(1,math.min(y,math.max(top,y-w.h+4)))
         left = math.max(0,math.min(x,math.max(left,x-w.w+6)))
     end
+    app.resize=follow
     function app.draw(v,t)
         for i=top,math.min(#rows,top+v.h-2) do
             local text = rows[i]:gsub("[\r\t]"," ")
@@ -50,7 +51,10 @@ return function(d,w,start)
                 v.text(2+x-left,row,c == "" and " " or c,t.panel,t.accent)
             end
         end
-        v.text(2,v.h,"Save   Save As   " .. y .. ":" .. (x+1),t.accent)
+        v.ui.scrollbar(v,t,v.w,1,v.h-1,top-1,v.h-1,#rows)
+        v.ui.button(v,t,1,v.h,6,"Save",app.dirty and "selected" or "focused")
+        v.ui.button(v,t,7,v.h,10,"Save As","focused")
+        v.ui.label(v,t,18,v.h,v.w-18,"Ln "..y.."  Col "..(x+1),"right",t.muted)
     end
     function app.scroll(delta) top = math.max(1,math.min(#rows,top-delta)) end
     function app.touch(a,b)

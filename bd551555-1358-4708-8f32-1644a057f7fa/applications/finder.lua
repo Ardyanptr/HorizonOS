@@ -5,6 +5,7 @@ return function(d, w, start)
     local dir = w.name == "Trash" and trash or start or "/"
     local items, back, forward = {}, {}, {}
     local selected, offset, icons = 1, 0, false
+    local stride=1
     local sidebar, columns, visible, free, lastClick, lastItem
     local places = {{"Horizon HD","/"},{"Home","/home"},{"Desktop","/home/Desktop"},
         {"Documents","/home/Documents"},{"Apps","/applications"},{"System","/system"},{"Trash",trash}}
@@ -146,47 +147,62 @@ return function(d, w, start)
         sidebar = v.w >= 49 and 14 or 0
         if sidebar > 0 then
             v.fill(1,1,sidebar,v.h,t.side)
+            v.text(2,1,"PLACES",t.muted,t.side)
             for i, place in ipairs(places) do
-                v.text(2,i+1,place[1],dir == place[2] and t.accent or t.muted,t.side)
+                local bg=dir==place[2] and t.selected or t.side
+                if bg~=t.side then v.fill(1,i+1,sidebar,1,bg) end
+                v.text(2,i+1,place[1],dir==place[2] and t.accent or t.text,bg)
             end
         end
         local left, width = sidebar+2, v.w-sidebar-2
-        v.text(left,1,"<  >  ^",t.accent)
-        v.text(left+9,1,dir,t.text,t.panel,width-18)
-        v.text(v.w-8,1,icons and "List" or "Grid",t.accent)
-        v.text(v.w-3,1," + ",t.accent)
+        v.fill(sidebar+1,1,v.w-sidebar,1,t.toolbar)
+        v.text(left,1,"<  >  ^",t.accent,t.toolbar)
+        v.text(left+9,1,dir,t.text,t.toolbar,width-18)
+        v.text(v.w-8,1,icons and "List" or "Grid",t.accent,t.toolbar)
+        v.ui.button(v,t,v.w-3,1,3,"+","selected")
         columns = icons and math.max(1,math.floor(width/14)) or 1
         local cell = math.floor(width/columns)
-        visible = icons and math.floor((v.h-2)/2)*columns or v.h-2
+        stride=icons and 4 or 1
+        visible=math.floor((v.h-2)/stride)*columns
+        local last=math.max(0,math.ceil((#items-visible)/columns)*columns)
+        offset=math.min(last,math.floor(offset/columns)*columns)
         if #items == 0 then v.text(left,3,"Empty folder",t.muted) end
         for i=0,visible-1 do
             local item = items[offset+i+1]
             if not item then break end
             local x = left+i%columns*cell
-            local y = 2+math.floor(i/columns)*(icons and 2 or 1)
+            local y = 2+math.floor(i/columns)*stride
             local bg = selected == offset+i+1 and t.selected or t.panel
-            if bg ~= t.panel then v.fill(x,y,cell,icons and 2 or 1,bg) end
-            local color = item.folder and t.accent or t.text
+            if bg ~= t.panel then v.fill(x,y,cell,stride,bg) end
+            local color = item.folder and t.gold or t.muted
+            local icon=d.icons.get(item.folder and "Folder" or "File")
             if icons then
-                v.text(x+1,y,item.folder and "[+]" or "[=]",color,bg)
-                v.text(x,y+1,item.name,t.text,bg,cell-1)
+                for line=1,3 do v.text(x+math.floor((cell-5)/2),y+line-1,icon[line],color,bg) end
+                v.ui.label(v,t,x,y+3,cell-1,item.name,"center",t.text,bg)
             else
-                v.text(x,y,(item.folder and "+ " or "  ") .. item.name,color,bg,cell-11)
+                v.text(x,y,icon[2],color,bg)
+                v.text(x+6,y,item.name,t.text,bg,cell-17)
                 if not item.size then
                     item.size = item.folder and "Folder" or tostring(fs.size(files.join(dir,item.name))) .. " B"
                 end
                 v.text(x+cell-10,y,item.size,t.muted,bg,10)
             end
         end
-        v.text(left,v.h,#items .. " items   " .. free .. " KiB free",t.muted)
+        v.ui.scrollbar(v,t,v.w,2,v.h-2,offset,visible,#items)
+        v.text(left,v.h,d.icons.get("Drive")[2],t.accent)
+        v.text(left+6,v.h,#items .. " items   " .. free .. " KiB free",t.muted)
     end
 
     function app.scroll(delta)
-        offset = math.max(0,math.min(#items-visible,offset-delta*columns))
+        offset = math.max(0,math.min(math.ceil((#items-visible)/columns)*columns,offset-delta*columns))
     end
     function app.touch(x,y,button)
         if x <= sidebar then
             if places[y-1] then navigate(places[y-1][2]) end
+            return
+        end
+        if x==w.w-2 and y>1 and y<w.h-2 and #items>visible then
+            offset=math.floor((y-2)/math.max(1,w.h-5)*math.ceil((#items-visible)/columns)+0.5)*columns
             return
         end
         local col = x-sidebar-2
@@ -201,7 +217,7 @@ return function(d, w, start)
         if y < 2 or y >= w.h-2 or col < 0 then return end
         local cell = math.floor((w.w-sidebar-4)/columns)
         if col >= cell*columns then return end
-        local index = math.floor((y-2)/(icons and 2 or 1))*columns+math.floor(col/cell)+1
+        local index = math.floor((y-2)/stride)*columns+math.floor(col/cell)+1
         if index > visible or not items[offset+index] then return end
         selected = offset+index
         if button == 1 then
@@ -232,7 +248,7 @@ return function(d, w, start)
             if delta then
                 selected = math.max(1,math.min(#items,selected+delta))
                 if selected <= offset then offset = selected-1 end
-                if selected > offset+visible then offset = selected-visible end
+                if selected > offset+visible then offset = math.ceil((selected-visible)/columns)*columns end
             end
         end
     end

@@ -91,7 +91,7 @@ return function(d,w,start)
                 v.text(line.x+k,y,k<#line.text and text:sub(k+1,k+1) or " ",bg,fg)
             end
         end
-        v.text(2,v.h,styles[app.data[i].style].."   "..words.." words   Paragraph "..i,t.muted)
+        v.ui.strip(v,t,v.h," "..styles[app.data[i].style].."   "..words.." words   Paragraph "..i,t.muted)
     end
     local function move(row,x)
         local line=lines[math.max(1,math.min(#lines,row))]

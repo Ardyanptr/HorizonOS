@@ -52,8 +52,8 @@ return function(d,w,start)
                 line(v,p[j],p[j+4],color)
             end
         end
-        v.text(1,1,"C Cube  P Pyramid  Tab Next  Del",t.accent)
-        v.text(1,v.h,"Drag orbit  Arrows Q/E move  +/- size")
+        v.ui.strip(v,t,1,"C Cube  P Pyramid  Tab Next  Del",t.accent)
+        v.ui.strip(v,t,v.h,"Drag orbit  Arrows Q/E move  +/- size")
     end
     function app.touch(x,y) lastX,lastY=x,y end
     function app.drag(x,y)

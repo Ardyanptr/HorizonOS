@@ -139,7 +139,7 @@ return function(d,w,app)
             if ui.presenting and ui.presenting() then return draw(v,t) end
             row(v,1,tabs,0xFFFFFF,prefs.theme==3 and 0 or color,current)
             if offset==1 then row(v,2,tabs[current][2],t.text,t.side) end
-            local view={w=v.w,h=v.h-offset}
+            local view={w=v.w,h=v.h-offset,ui=v.ui}
             function view.text(x,y,...) v.text(x,y+offset,...) end
             function view.fill(x,y,...) v.fill(x,y+offset,...) end
             draw(view,t)

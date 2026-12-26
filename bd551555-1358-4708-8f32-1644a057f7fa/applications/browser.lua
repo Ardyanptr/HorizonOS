@@ -1,6 +1,7 @@
 return function(d,w,start)
     local web = load_module("/libraries/web.lua")
     local app, history = {}, {}
+    local pan=0
     local index, offset, selected = 0,0,0
     local address, status, editing, loading = "", "Enter a URL above", true, false
     local rows = {{text="Horizon Browser"},{text="Read plain text and HTML."},
@@ -15,7 +16,7 @@ return function(d,w,start)
     local function go(url,position)
         if url == "" then return end
         address,editing,loading,status = url,false,true,"Loading..."
-        rows,offset,selected = {},0,0
+        rows,offset,selected,pan = {},0,0,0
         d.fetch(w,url,false,function(data,err,job)
             loading = false
             if not data then
@@ -46,6 +47,8 @@ return function(d,w,start)
     end
     local function reload() go(history[index] or address,index>0 and index or nil) end
     local function edit() editing=true d.invalidate(w) end
+    -- Keep rendered lines instead of retaining a second copy of the page.
+    function app.resize() pan=0 end
     local function clamp()
         offset=math.max(0,math.min(offset,#rows-(w.h-4)))
     end
@@ -55,13 +58,13 @@ return function(d,w,start)
         v.fill(8,1,v.w-13,1,t.selected)
         local text=address .. (editing and "_" or "")
         v.text(8,1,editing and text:sub(-(v.w-13)) or text,t.text,t.selected,v.w-13)
-        v.text(v.w-4,1,loading and "Stop" or "Go",t.accent)
+        v.ui.button(v,t,v.w-4,1,5,loading and "Stop" or "Go","selected")
         clamp()
         for i=1,v.h-2 do
             local row=rows[i+offset]
             if not row then break end
             local bg=selected==i+offset and t.selected or t.panel
-            v.text(2,i+1,(row.href and "> " or "  ") .. row.text,row.href and t.accent or t.text,bg)
+            v.text(2,i+1,(row.href and "> " or "  ") .. (pan==0 and row.text or unicode.sub(row.text,pan+1)),row.href and t.accent or t.text,bg)
         end
         v.text(2,v.h,status,t.muted,t.panel,v.w-11)
         v.text(v.w-9,v.h,(offset+1).."/"..#rows,t.muted)
@@ -87,7 +90,11 @@ return function(d,w,start)
         end
     end
     function app.key(char,code)
-        if char==12 then editing=true address=""
+        if not editing and (code==203 or code==205) then
+            local longest=0
+            for _,row in ipairs(rows) do longest=math.max(longest,unicode.len(row.text)) end
+            pan=math.max(0,math.min(longest-w.w+6,pan+(code==203 and -8 or 8)))
+        elseif char==12 then editing=true address=""
         elseif code==63 then reload()
         elseif code==28 then
             if editing then go(address)

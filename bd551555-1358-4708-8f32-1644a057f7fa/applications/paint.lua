@@ -27,7 +27,7 @@ return function(d,w,start)
             v.fill(i*2,1,2,1,color)
             if i==brush then v.text(i*2,1,"<>",i==2 and t.text or 0x10151D,color) end
         end
-        v.text(v.w-7,1,"[Save]",t.accent)
+        v.ui.button(v,t,v.w-7,1,7,"Save","selected")
         for i=0,rows-1 do
             local row=app.data[top+i]
             local x=left

@@ -39,8 +39,8 @@ return function(d,w)
             v.fill(i==1 and 2 or v.w-1,top,1,math.min(v.h-1,row(p)+r)-top+1,i==1 and 0x49EACB or 0xFF8664)
         end
         v.fill(3+math.floor(x*(v.w-5)+.5),row(y),1,1,0xFFE278)
-        v.text(2,1,"YOU  "..a.."     FIRST TO 7     "..b.."  CPU",t.accent)
-        v.text(2,v.h,(a==7 and "Victory! " or b==7 and "CPU wins " or "W/S or drag  ").."Space: "..(app.playing and "pause" or "play"))
+        v.ui.strip(v,t,1," YOU  "..a.."     FIRST TO 7     "..b.."  CPU",t.accent)
+        v.ui.strip(v,t,v.h," "..(a==7 and "Victory! " or b==7 and "CPU wins " or "W/S or drag  ").."Space: "..(app.playing and "pause" or "play"))
     end
     function app.touch(_,py) player=clamp((py-2)/(w.h-5)) end
     app.drag=app.touch
